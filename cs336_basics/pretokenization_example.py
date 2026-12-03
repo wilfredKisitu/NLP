@@ -1,5 +1,7 @@
 import os
 from typing import BinaryIO
+from pathlib import Path
+from multiprocessing import Pool
 
 
 def find_chunk_boundaries(
@@ -49,14 +51,72 @@ def find_chunk_boundaries(
     return sorted(set(chunk_boundaries))
 
 
-## Usage
-with open(..., "rb") as f:
-    num_processes = 4
-    boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
 
-    # The following is a serial implementation, but you can parallelize this
-    # by sending each start/end pair to a set of processes.
-    for start, end in zip(boundaries[:-1], boundaries[1:]):
+def get_binary_IO(file_path: str):
+    """Given string Path, returns BinaryIO Pointer to the start of the file
+
+    Args:
+        file_path(str): Directory where data is stored
+    """
+    if Path(file_path).is_dir():
+        return next(
+            Path(file_path)
+            .rglob("*.arrow")
+        )
+    return file_path
+
+def read_bytes(file_path: str, start:int, end: int):
+    """Given file_path, start and end, it reads chuck of text from BinaryIO file
+
+    Args:
+        file_path(str): Directory where the data is stored
+        start: starting boundary to read text
+        end: ending boundary to end reading of text from disk
+    
+    Returns:
+        chunk: text read between start and end of the file
+    """
+    file = get_binary_IO(file_path)
+    with open(file, "rb") as f:
         f.seek(start)
-        chunk = f.read(end - start).decode("utf-8", errors="ignore")
-        # Run pre-tokenization on your chunk and store the counts for each pre-token
+        chunk = (
+            f.read(end- start)
+            .decode("utf-8", errors="ignore")
+        )
+    return chunk
+
+def get_boundaries(local_path: str, num_processes) -> list[int]:
+    """Returns bounadries in data that can be loaded in parallel
+
+    Args:
+        local_path (str): Directory to where data is stored
+
+    Returns:
+        list: collection of start and end points to load in parallel    
+    """
+    file = get_binary_IO(local_path)
+    with open(file, "rb") as f:
+        boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
+    return [(start, end) for start, end in zip(boundaries[:-1], boundaries[1:])]
+
+
+## usage
+def test():
+    from multiprocessing import Pool
+    local_path = '/home/wilfred130/data/tinystories_eot'
+    # get boundareis
+    boundaries = get_boundaries(local_path, num_processes=4)
+    
+    # build input shape for each task
+    tasks = [(local_path, start, end) for start, end in boundaries]
+
+    with Pool(processes=40) as pool:
+        result = pool.starmap(read_bytes, tasks)
+    print(result)
+    
+
+if __name__ == "__main__":
+    local_path = '/home/wilfred130/data/tinystories_local'
+    test()
+
+    
