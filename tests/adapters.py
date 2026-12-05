@@ -13,8 +13,8 @@ from cs336_basics.tokenizer import Tokenizer
 from cs336_basics.linear import Linear
 from cs336_basics.embedding  import Embedding
 from cs336_basics.rmsnorm import RMSNorm
-from cs336_basics.swiGLU import SwiGLU, SiLU
-
+from cs336_basics.pointwise_feedforward import SwiGLU
+from cs336_basics.rope import RoPE
 
 def run_linear(
     d_in: int,
@@ -237,7 +237,17 @@ def run_rope(
     Returns:
         Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
     """
-    raise NotImplementedError
+    rope = RoPE(
+        d_k=d_k,
+        theta=theta,
+        max_seq_len=max_seq_len
+    )
+
+    rope_x = rope.forward(
+        x= in_query_or_key,
+        token_positions=token_positions
+    )
+    return rope_x
 
 
 def run_transformer_block(
