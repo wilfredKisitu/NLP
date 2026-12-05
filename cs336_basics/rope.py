@@ -21,7 +21,8 @@ class RoPE(nn.Module):
 
         # compute rotation angle
         def _get_angle(token_position, k):
-            k_math = k + 1
+            # shift k by 1 [0, 1,  ..., dk/2] -> [1, 2, ..., dk_2]
+            k_math = k + 1 
 
             g1 = (2 * k_math - 2) / d_k
 
@@ -30,7 +31,7 @@ class RoPE(nn.Module):
             return angle
 
         # initialize tokens
-        tok_postions = torch.arange(max_seq_len, dtype=torch.long, device=device)
+        tok_postions = torch.arange(max_seq_len, dtype=torch.long, device=device) 
 
         # initial k (index of pairs[ (q0, q1), ..., (q_{d/2 - 1}, q_{d/2})])
         k = torch.arange(d_k // 2, dtype=torch.long, device=device)
@@ -54,8 +55,6 @@ class RoPE(nn.Module):
         self.register_buffer("k", k,persistent=False) 
 
         self.device = device
-
-     
 
 
     def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
