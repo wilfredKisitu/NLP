@@ -9,7 +9,7 @@ class Linear(nn.Module):
         super().__init__()
 
         # initialize weights
-        self.w = nn.Parameter(
+        self.weight = nn.Parameter(
             torch.empty(
                 out_features, 
                 in_features, 
@@ -23,7 +23,7 @@ class Linear(nn.Module):
 
         ## initialize and truncate [-3 * sigma, 3 * sigma]
         nn.init.trunc_normal_(
-            self.w,
+            self.weight,
             mean=0.0, 
             std= np.sqrt(sigma), 
             a=-3 * sigma, b=3 * sigma
@@ -32,7 +32,7 @@ class Linear(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
 
         g1 = einsum(
-            self.w,
+            self.weight,
             x,
             "out_features in_features, ... in_features -> ... out_features"
         )

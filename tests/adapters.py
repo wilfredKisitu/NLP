@@ -12,6 +12,7 @@ from cs336_basics.train_bpe import train_bpe
 from cs336_basics.tokenizer import Tokenizer
 from cs336_basics.linear import Linear
 from cs336_basics.embedding  import Embedding
+from cs336_basics.rmsnorm import RMSNorm
 
 
 def run_linear(
@@ -34,7 +35,7 @@ def run_linear(
     """
     # initlze model
     model= Linear(in_features=d_in, out_features=d_out)
-    custom_state = {'w': weights}
+    custom_state = {'weight': weights}
 
     # update weights
     model.load_state_dict(custom_state)
@@ -398,7 +399,17 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    raise NotImplementedError
+    rms_norm = RMSNorm(d_model= d_model, eps= eps)
+
+    # custom state dict
+    custom_state = {
+        "weight": weights
+    }
+    rms_norm.load_state_dict(custom_state)
+
+    normalized_features = rms_norm(in_features)
+    return normalized_features
+    
 
 
 def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
