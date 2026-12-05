@@ -8,15 +8,8 @@ import numpy.typing as npt
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
-from cs336_basics.train_bpe import train_bpe
-from cs336_basics.tokenizer import Tokenizer
-from cs336_basics.linear import Linear
-from cs336_basics.embedding  import Embedding
-from cs336_basics.rmsnorm import RMSNorm
-from cs336_basics.pointwise_feedforward import SwiGLU
-from cs336_basics.rope import RoPE
-from cs336_basics.softmax import softmax
-from cs336_basics.scaled_dot_product_attention import scaled_dot_product_attention
+from cs336_basics import train_bpe, Tokenizer, Linear, Embedding, RMSNorm, SwiGLU
+from cs336_basics import RoPE, softmax, ScaledSelfAttention as scaled_dot_product_attention
 
 def run_linear(
     d_in: int,
