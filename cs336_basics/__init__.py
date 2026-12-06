@@ -16,6 +16,7 @@ from .train_bpe import train_bpe
 from .pretokenization_example import read_bytes, get_binary_IO as get_binaryIO
 from .softmax import softmax
 from .multihead_self_attention import MultiHeadSelfAttention
+from .transformer_block import TransformerBlock
 
 
 # define what gets exported
@@ -31,5 +32,6 @@ __all__ = [
     'read_bytes',
     'get_binaryIO',
     'train_bpe',
-    'MultiHeadSelfAttention'
+    'MultiHeadSelfAttention',
+    'TransformerBlock'
 ]

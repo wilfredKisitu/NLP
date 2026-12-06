@@ -10,6 +10,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 from cs336_basics import train_bpe, Tokenizer, Linear, Embedding, RMSNorm, SwiGLU
 from cs336_basics import RoPE, softmax, scaled_dot_product_attention, MultiHeadSelfAttention
+from cs336_basics import TransformerBlock
 
 def run_linear(
     d_in: int,
@@ -360,7 +361,33 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    raise NotImplementedError
+
+    transformer_block = TransformerBlock(
+        d_model= d_model,
+        num_heads= num_heads,
+        d_ff= d_ff,
+        max_seq_len= max_seq_len,
+        theta=theta    
+    )
+
+    # custom state
+    custom_state = {
+        "mha.W_Q": weights["attn.q_proj.weight"],
+        "mha.W_K": weights["attn.k_proj.weight"],
+        "mha.W_V": weights["attn.v_proj.weight"],
+        "mha.W_O": weights["attn.output_proj.weight"],
+        "rmsnorm_mha.weight": weights["ln1.weight"],
+        "swiglu.w1_weight": weights["ffn.w1.weight"],
+        "swiglu.w2_weight": weights["ffn.w2.weight"],
+        "swiglu.w3_weight": weights["ffn.w3.weight"],
+        "rmsnorm_ffn.weight": weights["ln2.weight"]
+    }
+
+    transformer_block.load_state_dict(custom_state)
+
+    transform_x = transformer_block(in_features)
+
+    return transform_x
 
 
 def run_transformer_lm(
