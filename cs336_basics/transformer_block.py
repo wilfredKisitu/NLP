@@ -52,11 +52,21 @@ class TransformerBlock(nn.Module):
             dtype= dtype
         )
 
+        # cache for RoPE checking
+        self.theta= theta
+
     def forward(
             self, 
             x: torch.Tensor, 
             token_positions: torch.Tensor | None= None
         ) -> torch.Tensor:
+
+        ## x of shape [batch seq_len d_model]
+
+        if self.theta and token_positions is None:
+            seq_len = x.shape[-2]
+            token_positions = torch.arange(seq_len, device= x.device)
+        
 
         ## compute multihead step
         y = x + self.mha(
