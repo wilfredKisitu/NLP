@@ -10,11 +10,12 @@ from .linear import Linear
 from .pointwise_feedforward import SwiGLU
 from .rmsnorm import RMSNorm
 from .rope import RoPE
-from .scaled_dot_product_attention import scaled_dot_product_attention as ScaledSelfAttention
+from .scaled_dot_product_attention import scaled_dot_product_attention 
 from .tokenizer import Tokenizer
 from .train_bpe import train_bpe
 from .pretokenization_example import read_bytes, get_binary_IO as get_binaryIO
 from .softmax import softmax
+from .multihead_self_attention import MultiHeadSelfAttention
 
 
 # define what gets exported
@@ -24,10 +25,11 @@ __all__ = [
     'SwiGLU',
     'RMSNorm',
     'RoPE',
-    'ScaledSelfAttention',
+    'scaled_dot_product_attention',
     'softmax',
     'Tokenizer',
     'read_bytes',
     'get_binaryIO',
-    'train_bpe'
+    'train_bpe',
+    'MultiHeadSelfAttention'
 ]

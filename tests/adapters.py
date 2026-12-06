@@ -9,7 +9,7 @@ import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
 from cs336_basics import train_bpe, Tokenizer, Linear, Embedding, RMSNorm, SwiGLU
-from cs336_basics import RoPE, softmax, ScaledSelfAttention as scaled_dot_product_attention
+from cs336_basics import RoPE, softmax, scaled_dot_product_attention, MultiHeadSelfAttention
 
 def run_linear(
     d_in: int,
@@ -176,8 +176,25 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
 
+    # initialize Multi-head self attention
+    mha = MultiHeadSelfAttention(
+        d_model= d_model,
+        num_heads= num_heads
+    )
+
+    # create custom state
+    custom_state = {
+        'W_Q': q_proj_weight,
+        'W_K': k_proj_weight,
+        'W_V': v_proj_weight,
+        'W_O': o_proj_weight
+    }
+
+    mha.load_state_dict(custom_state)
+
+    # run 
+    return mha(in_features)
 
 def run_multihead_self_attention_with_rope(
     d_model: int,
@@ -216,7 +233,29 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
-    raise NotImplementedError
+    mha_with_rope = MultiHeadSelfAttention(
+        d_model= d_model,
+        num_heads= num_heads,
+        max_seq_len=max_seq_len,
+        theta=theta
+    )
+
+    # create state
+    custom_state = {
+        "W_Q" : q_proj_weight,
+        "W_K": k_proj_weight,
+        "W_V": v_proj_weight,
+        "W_O": o_proj_weight
+    }
+
+    mha_with_rope.load_state_dict(custom_state)
+
+    mha_with_rope_x = mha_with_rope.forward(
+        x = in_features,
+        token_positions=token_positions
+    )
+
+    return mha_with_rope_x
 
 
 def run_rope(
