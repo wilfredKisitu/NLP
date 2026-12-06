@@ -10,7 +10,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 from cs336_basics import train_bpe, Tokenizer, Linear, Embedding, RMSNorm, SwiGLU
 from cs336_basics import RoPE, softmax, scaled_dot_product_attention, MultiHeadSelfAttention
-from cs336_basics import TransformerBlock
+from cs336_basics import TransformerBlock, TransformerLM
 
 def run_linear(
     d_in: int,
@@ -469,7 +469,49 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
-    raise NotImplementedError
+
+    # initialize the transformer LM
+    transformer_lm = TransformerLM(
+        d_model= d_model,
+        num_heads= num_heads,
+        context_length= context_length,
+        theta= rope_theta,
+        vocab_size= vocab_size,
+        d_ff= d_ff,
+        num_layers= num_layers
+    )
+
+    # Create the custom state
+    custom_state = {
+        "token_embedding.weight": weights['token_embeddings.weight'],
+    }
+
+    # Creation of weights for transformer block
+    for i in range(num_layers):
+        custom_state[f"transformer_blocks.{i}.mha.W_Q"] = weights[f'layers.{i}.attn.q_proj.weight']
+        custom_state[f'transformer_blocks.{i}.mha.W_K'] = weights[f'layers.{i}.attn.k_proj.weight']
+        custom_state[f'transformer_blocks.{i}.mha.W_V'] = weights[f'layers.{i}.attn.v_proj.weight']
+        custom_state[f'transformer_blocks.{i}.mha.W_O'] = weights[f'layers.{i}.attn.output_proj.weight']
+        custom_state[f'transformer_blocks.{i}.rmsnorm_mha.weight'] = weights[f'layers.{i}.ln1.weight']
+        custom_state[f'transformer_blocks.{i}.swiglu.w1_weight'] = weights[f'layers.{i}.ffn.w1.weight']
+        custom_state[f'transformer_blocks.{i}.swiglu.w2_weight'] = weights[f'layers.{i}.ffn.w2.weight']
+        custom_state[f'transformer_blocks.{i}.swiglu.w3_weight'] = weights[f'layers.{i}.ffn.w3.weight']
+        custom_state[f'transformer_blocks.{i}.rmsnorm_ffn.weight'] = weights[f'layers.{i}.ln2.weight']
+
+    # weights linear weights
+    custom_state[f'rmsnorm.weight'] = weights['ln_final.weight']
+    custom_state[f'linear.weight'] = weights['lm_head.weight']
+
+    # loading states
+    transformer_lm.load_state_dict(custom_state)
+
+    # run forward pass
+    transformer_lm_x = transformer_lm(in_indices)
+
+    return transformer_lm_x
+
+
+         
 
 
 def run_rmsnorm(
