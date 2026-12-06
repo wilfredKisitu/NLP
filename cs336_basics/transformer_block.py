@@ -13,7 +13,7 @@ class TransformerBlock(nn.Module):
             max_seq_len: int | None = None,
             device= None,
             dtype = None,
-            eps: float = 1e-15
+            eps: float = 1e-5
         ) -> None:
 
         super().__init__()

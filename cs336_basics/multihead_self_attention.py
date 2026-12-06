@@ -92,6 +92,9 @@ class MultiHeadSelfAttention(nn.Module):
                 device = device,
                 dtype= dtype
             )
+        ## cache rope parameters
+        self.theta = theta
+        self.max_seq_len = max_seq_len
 
 
 
