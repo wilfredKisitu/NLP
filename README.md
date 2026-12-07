@@ -13,3 +13,11 @@ Following the  1\textsuperscript{st} assignment, I have implemented and successf
 - Swiglu activation function / Pointwise feedforward Network
 - Assembled full transformer Language Model
 
+### Resource Account for GPT Variants
+
+
+| Model Variant | Forward FLOPs | Trainable Parameters | Total Memory (Bytes) |
+| :--- | :---: | :---: | :---: |
+| **GPT-2 Small** | `2.916483e+11` | `1.621486e+08` | `5.188755e+09` |
+| **GPT-2 Large** | `1.768531e+12` | `8.335910e+08` | `2.667491e+10` |
+| **GPT-2 XL** | `3.516770e+12` | `1.640453e+09` | `5.249449e+10` |
