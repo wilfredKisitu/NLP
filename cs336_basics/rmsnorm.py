@@ -39,8 +39,12 @@ class RMSNorm(nn.Module):
         )
 
         # compute RMS(a)
+        # rms_act = torch.sqrt(
+        #     (1 / self.d_model) * (act_reduced + self.eps)
+        # )
+
         rms_act = torch.sqrt(
-            (1 / self.d_model) * (act_reduced + self.eps)
+            (1 / self.d_model) * act_reduced + self.eps
         )
 
         rms_act = rearrange(rms_act, "batch (seq 1) -> batch seq 1")
