@@ -18,6 +18,7 @@ from .softmax import softmax
 from .multihead_self_attention import MultiHeadSelfAttention
 from .transformer_block import TransformerBlock
 from .transformer_lm import TransformerLM
+from .cross_entropy import cross_entropy
 
 
 # define what gets exported
@@ -35,5 +36,6 @@ __all__ = [
     'train_bpe',
     'MultiHeadSelfAttention',
     'TransformerBlock',
-    'TransformerLM'
+    'TransformerLM',
+    'cross_entropy'
 ]

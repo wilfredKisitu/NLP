@@ -89,6 +89,15 @@ def test():
         num_layers=36,
         d_model= 1_280
     )   
+
+    tot_FLOPS_GPT2_large_c = get_FLOPS(
+        num_layers=36,
+        d_model= 1280,
+        num_heads=12,
+        vocab_size=50_257,
+        d_ff = round((8/3 * 1280) / 64) * 64,
+        context_length=16_384
+    )
     
 
 
@@ -103,6 +112,7 @@ def test():
     print(f"\nTotal Flops (GPT2 Large) {tot_FLOPS_GPT2_large:.6e}")
     print(f'Toatl Trainable parameters (GPT2 Large): {tot_params_GPT2_large:.6e}')
     print(f'Total Memory (GPT2 Large) {tot_params_GPT2_large * 32:.6e}')
+    print(f'Total FLOPs (GPT2 Large C=16_384) {tot_FLOPS_GPT2_large_c:.6e}')
 
 if __name__ == "__main__":
     test()
