@@ -25,15 +25,8 @@ def cross_entropy_once(o: torch.Tensor, x_nexts: torch.Tensor):
     #  o [o_1, o_2, ..., o_m]
     # x_nexts [x_2, x_3, ..., x_m+1]
 
-    def negative_log(o_i, x_next):
 
-
-        return log_conditional_prob(
-            o_i= o_i,
-            x_next= x_next
-        )
-
-    vect_neg_log = torch.vmap(negative_log, in_dims=(0, 0))
+    vect_neg_log = torch.vmap(log_conditional_prob, in_dims=(0, 0))
 
     all_condition_prob = vect_neg_log(o, x_nexts)
 
