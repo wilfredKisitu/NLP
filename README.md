@@ -1,4 +1,4 @@
-# Language Modeling from Scratch (Standford / Spring 2026)
+# Language Modeling from Scratch (Standford University, Spring 2026)
 
 This repository builds and assembles all sub components of language transformer following the course structure provided by Standford University in Spring 2026 instructed by Percy Liang, Tatsunori Hashimoto Herman Brunborg, Steven Cao, and Marcel Rod.
 
