@@ -15,6 +15,7 @@ Following the  1\textsuperscript{st} assignment, I have implemented and successf
 - Cosine Learning Rate schedule
 - AdamW Optimizer
 - Cross Entropy Loss
+- Gradient clipping
 
 
 ### Resource Account for GPT Variants

@@ -21,6 +21,7 @@ from .transformer_lm import TransformerLM
 from .cross_entropy import cross_entropy
 from .AdamW import AdamW
 from .learning_rate_schedule import learning_rate_schedule
+from .gradient_clipping import gradient_clipping
 
 
 # define what gets exported
@@ -41,5 +42,6 @@ __all__ = [
     'TransformerLM',
     'cross_entropy',
     'AdamW',
-    'learning_rate_schedule'
+    'learning_rate_schedule',
+    'gradient_clipping'
 ]
