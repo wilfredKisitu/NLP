@@ -47,7 +47,7 @@ class AdamW(torch.optim.Optimizer):
     
 
             # update the params
-            for i, p in enumerate(group['params']):
+            for p in group['params']:
 
                 # skip if grad is None
                 if p.grad is None:
