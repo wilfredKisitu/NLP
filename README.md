@@ -12,6 +12,10 @@ Following the  1\textsuperscript{st} assignment, I have implemented and successf
 - Causaul Mutli-head Attention Mechanism
 - Swiglu activation function / Pointwise feedforward Network
 - Assembled full transformer Language Model
+- Cosine Learning Rate schedule
+- AdamW Optimizer
+- Cross Entropy Loss
+
 
 ### Resource Account for GPT Variants
 
