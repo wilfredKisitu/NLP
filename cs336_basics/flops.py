@@ -121,6 +121,23 @@ def get_batch_size(
 
     return math.floor(memory / required_mem)
 
+def gpt_flops(
+        d_model: int,
+        d_ff: int,
+        num_layers: int,
+        num_heads: int,
+        vocab_size: int,
+        context_length: int,
+        batch_size: int
+):
+    static_params = get_static_memory(d_model, d_ff, vocab_size, num_layers)
+
+    forward_flops = 2 * static_params * (batch_size * context_length)
+    backward_flops = 4 * static_params  * (batch_size * context_length)
+
+    return forward_flops + backward_flops
+
+
 
 def test():
 

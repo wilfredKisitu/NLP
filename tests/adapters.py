@@ -10,7 +10,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 from cs336_basics import train_bpe, Tokenizer, Linear, Embedding, RMSNorm, SwiGLU
 from cs336_basics import RoPE, softmax, scaled_dot_product_attention, MultiHeadSelfAttention
-from cs336_basics import TransformerBlock, TransformerLM, cross_entropy, AdamW
+from cs336_basics import TransformerBlock, TransformerLM, cross_entropy, AdamW, learning_rate_schedule
 
 def run_linear(
     d_in: int,
@@ -665,7 +665,13 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
-    raise NotImplementedError
+    return learning_rate_schedule(
+        t= it,
+        alpha_max= max_learning_rate,
+        alpha_min= min_learning_rate,
+        T_w = warmup_iters,
+        T_c= cosine_cycle_iters
+    )
 
 
 def run_save_checkpoint(

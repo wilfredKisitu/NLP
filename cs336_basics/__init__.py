@@ -20,6 +20,7 @@ from .transformer_block import TransformerBlock
 from .transformer_lm import TransformerLM
 from .cross_entropy import cross_entropy
 from .AdamW import AdamW
+from .learning_rate_schedule import learning_rate_schedule
 
 
 # define what gets exported
@@ -39,5 +40,6 @@ __all__ = [
     'TransformerBlock',
     'TransformerLM',
     'cross_entropy',
-    'AdamW'
+    'AdamW',
+    'learning_rate_schedule'
 ]
