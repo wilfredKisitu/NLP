@@ -32,15 +32,4 @@ Estimated peak GPU memory consumption (`FP32`, AdamW optimizer) and maximum batc
 | **GPT-2 (Large)** | `2.079626e+10` bytes | ~20.80 GB | **4** |
 | **GPT-2 (XL)** | `5.558054e+10` bytes | ~55.58 GB | **2** |
 
-### Raw Output
-```text
-Investigating the memory footprint for GPT Variants for 2 batch
-Memory for GPT2 (Small) 8.191848e+09
-Memory for GPT2 (Large) 2.079626e+10
-Memory for GPT2 (XL) 5.558054e+10
 
-Investigating Batch size required to train GPT variants on 80GB
-Max Batches for GPT2 (Small) on 80GB = 21 batches
-Max Batches for GPT2 (Large) on 80GB = 4 batches
-Max Batches for GPT2 (XL) on 80GB = 2 batches
-```
