@@ -87,6 +87,9 @@ if __name__ == "__main__":
             
     sgd = SGD(params= model.parameters(), lr=1e-3, momentum=0.9)
 
+    for p in model.parameters():
+        print(p)
+
 
     def closure():
         sgd.zero_grad()

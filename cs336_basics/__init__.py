@@ -19,6 +19,7 @@ from .multihead_self_attention import MultiHeadSelfAttention
 from .transformer_block import TransformerBlock
 from .transformer_lm import TransformerLM
 from .cross_entropy import cross_entropy
+from .AdamW import AdamW
 
 
 # define what gets exported
@@ -37,5 +38,6 @@ __all__ = [
     'MultiHeadSelfAttention',
     'TransformerBlock',
     'TransformerLM',
-    'cross_entropy'
+    'cross_entropy',
+    'AdamW'
 ]

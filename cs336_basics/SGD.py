@@ -41,17 +41,21 @@ if __name__ == "__main__":
 
     weights = torch.nn.Parameter(5 * torch.randn((10, 10)))
 
-    print("\nInitial Weights: ")
-    print(weights)
-
-    opt = SGD([weights], lr=1)
-
-    for t in range(100):
+    def closure():
         opt.zero_grad()
-        loss = (weights ** 2).mean() # compute a scalar loss value
-        print(loss.cpu().item())
+        loss = (weights**2).mean()
         loss.backward()
-        opt.step() # Run the optimizer
 
-    print("\nFinal Weights: ")
-    print(weights)
+        return loss.item()
+
+    lrs = [1e1, 1e2, 1e3]
+
+    for lr in lrs:
+        opt = SGD([weights], lr=lr)
+
+        print(f"\n\nLearning rate: {lr}\n")
+        for t in range(10):
+            loss = opt.step(closure)
+            print(f"Loss = {loss:5e}")
+
+        print("="*20)
