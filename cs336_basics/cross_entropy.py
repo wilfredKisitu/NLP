@@ -1,7 +1,7 @@
 import torch
 from einops import rearrange
 
-def log_conditional_prob(o_i: torch.Tensor, x_next: torch.Tensor):
+def negative_log_conditional_prob(o_i: torch.Tensor, x_next: torch.Tensor):
     """
     Args:
         o_i: predicted logits
@@ -22,11 +22,11 @@ def log_conditional_prob(o_i: torch.Tensor, x_next: torch.Tensor):
 def cross_entropy_once(o: torch.Tensor, x_nexts: torch.Tensor):
 
     # assumptions are
-    #  o [o_1, o_2, ..., o_m]
+    #  o [o_1, o_2, ..., o_m] 
     # x_nexts [x_2, x_3, ..., x_m+1]
 
 
-    vect_neg_log = torch.vmap(log_conditional_prob, in_dims=(0, 0))
+    vect_neg_log = torch.vmap(negative_log_conditional_prob, in_dims=(0, 0))
 
     all_condition_prob = vect_neg_log(o, x_nexts)
 
