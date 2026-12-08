@@ -44,7 +44,7 @@ class TransformerLM(nn.Module):
             for _ in range(num_layers)
         ])
 
-        ## initialize the rnms norm
+        ## initialize the rms norm
         self.rmsnorm = RMSNorm(
             d_model= d_model,
             eps=eps,
