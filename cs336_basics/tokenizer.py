@@ -224,6 +224,7 @@ def test():
     vocab_path = os.path.join(root, 'tokenizer/vocab.pkl')
 
     train_path = os.path.join(root, 'tinystories_eot/train')
+    validation_path = os.path.join(root, 'tinystories_eot/validation')
 
     boundaries = get_boundaries(
         local_path = train_path,
@@ -233,7 +234,7 @@ def test():
     print(boundaries)
 
     ## text 
-    text = read_bytes(train_path, *boundaries[0])
+    text = read_bytes(validation_path, *boundaries[0])
 
     ## using tokenizer path
     tokenizer = Tokenizer.from_files(
@@ -242,7 +243,7 @@ def test():
         special_tokens=['<|endoftext|>']
     )
 
-
+    # buffer for tokens
     token_ids = []
 
     for token_id in tqdm(tokenizer.encode_iterable([text])):
@@ -252,10 +253,11 @@ def test():
 
     token_ids = np.array(token_ids, dtype= np.uint16)
 
+    # convert into numpy
+    token_ids = np.array(token_ids, dtype=np.uint16)
 
-    with open(Path(file_path) / 'train.pkl', "wb") as f:
-        pickle.dump(token_ids, f)
-
+    with open(Path(file_path) / 'validation.bin', "wb") as f:
+        np.save(f, token_ids)
 
 if __name__ == "__main__":
     test()
