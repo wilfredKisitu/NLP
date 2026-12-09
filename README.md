@@ -1,8 +1,8 @@
 # Language Modeling from Scratch (Standford University, Spring 2026)
 
-This repository builds and assembles all sub components of language transformer following the course structure provided by Standford University in Spring 2026 instructed by Percy Liang, Tatsunori Hashimoto Herman Brunborg, Steven Cao, and Marcel Rod.
+This repository builds and assembles  sub-components of transformer language model following the course structure provided by Standford University in Spring 2026 instructed by Percy Liang, Tatsunori Hashimoto, Herman Brunborg, Steven Cao, and Marcel Rod.
 
-Following the  1\textsuperscript{st} assignment, I have implemented and successfully tested the following sub-components of language transformer from scratch:
+Following the  first assignment, I have implemented and successfully tested the following sub-components of language transformer from scratch:
 - Byte-Pair Encoding (BPE) tokenizer withs support for special tokens
 - RMS Normalization
 - Linear Layer
@@ -17,7 +17,7 @@ Following the  1\textsuperscript{st} assignment, I have implemented and successf
 - Cross Entropy Loss
 - Gradient clipping
 - Data loader
-- Checkpointing i.e. saving checkpoints and loading checkpoints
+- Checkpointing specifically saving and loading checkpoints
 
 
 ### Resource Account for GPT Variants
