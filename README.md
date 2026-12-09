@@ -3,16 +3,16 @@
 This repository builds and assembles  sub-components of transformer language model following the course structure provided by Standford University in Spring 2026 instructed by Percy Liang, Tatsunori Hashimoto, Herman Brunborg, Steven Cao, and Marcel Rod.
 
 Following the  first assignment, I have implemented and successfully tested the following sub-components of language transformer from scratch:
-- Byte-Pair Encoding (BPE) tokenizer withs support for special tokens
+- Byte-Pair Encoding (BPE) tokenizer
 - RMS Normalization
 - Linear Layer
 - Softmax function
 - Scaled dot product attention
--  Rotary Position Embedding (ROPE)
-- Causaul Mutli-head Attention Mechanism
-- Swiglu activation function / Pointwise feedforward Network
+-  Rotary Position Embedding (RoPE)
+- Causal Mutli-head Attention Mechanism
+- SwiGLU activation/Pointwise feedforward Network
 - Assembled full transformer Language Model
-- Cosine Learning Rate schedule
+- Cosine Learning Rate scheduler
 - AdamW Optimizer
 - Cross Entropy Loss
 - Gradient clipping
