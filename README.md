@@ -17,6 +17,7 @@ Following the  1\textsuperscript{st} assignment, I have implemented and successf
 - Cross Entropy Loss
 - Gradient clipping
 - Data loader
+- Checkpointing i.e. saving checkpoints and loading checkpoints
 
 
 ### Resource Account for GPT Variants

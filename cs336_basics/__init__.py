@@ -23,6 +23,7 @@ from .AdamW import AdamW
 from .learning_rate_schedule import learning_rate_schedule
 from .gradient_clipping import gradient_clipping
 from .data_loading import data_loading
+from .checkpointing import load_checkpoint, save_checkpoint
 
 # define what gets exported
 __all__ = [
@@ -44,5 +45,7 @@ __all__ = [
     'AdamW',
     'learning_rate_schedule',
     'gradient_clipping',
-    'data_loading'
+    'data_loading',
+    'load_checkpoint',
+    'save_checkpoint'
 ]

@@ -12,6 +12,7 @@ from cs336_basics import train_bpe, Tokenizer, Linear, Embedding, RMSNorm, SwiGL
 from cs336_basics import RoPE, softmax, scaled_dot_product_attention, MultiHeadSelfAttention
 from cs336_basics import TransformerBlock, TransformerLM, cross_entropy, AdamW, learning_rate_schedule
 from cs336_basics import gradient_clipping, data_loading
+from cs336_basics import load_checkpoint, save_checkpoint
 
 
 def run_linear(
@@ -703,7 +704,12 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
-    raise NotImplementedError
+    return save_checkpoint(
+        model= model,
+        optimizer= optimizer,
+        iteration= iteration,
+        out= out
+    )
 
 
 def run_load_checkpoint(
@@ -724,7 +730,11 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
-    raise NotImplementedError
+    return load_checkpoint(
+        src= src,
+        model= model,
+        optimizer= optimizer
+    )
 
 
 def get_tokenizer(
