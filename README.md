@@ -19,6 +19,7 @@ Following the  first assignment, I have implemented and successfully tested the 
 - Data loader
 - Checkpointing specifically saving and loading checkpoints
 - TransformerLM Training Orchestration Routine
+- Top_p / Nucleus sampling
 
 
 ### Resource Account for GPT Variants

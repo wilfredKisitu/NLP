@@ -24,6 +24,7 @@ from .learning_rate_schedule import learning_rate_schedule
 from .gradient_clipping import gradient_clipping
 from .data_loading import data_loading
 from .checkpointing import load_checkpoint, save_checkpoint
+from .decoding import nucleus_sampling 
 
 # define what gets exported
 __all__ = [
@@ -47,5 +48,6 @@ __all__ = [
     'gradient_clipping',
     'data_loading',
     'load_checkpoint',
-    'save_checkpoint'
+    'save_checkpoint',
+    'nucleus_sampling'
 ]
