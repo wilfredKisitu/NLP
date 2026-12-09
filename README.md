@@ -18,6 +18,7 @@ Following the  first assignment, I have implemented and successfully tested the 
 - Gradient clipping
 - Data loader
 - Checkpointing specifically saving and loading checkpoints
+- TransformerLM Training Orchestration Routine
 
 
 ### Resource Account for GPT Variants
