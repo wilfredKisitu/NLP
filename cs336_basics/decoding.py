@@ -1,6 +1,6 @@
 import torch
 from cs336_basics import softmax
-
+from einops import rearrange
 
 def nucleus_sampling(
         logits: torch.Tensor, 
@@ -49,20 +49,141 @@ def nucleus_sampling(
     return next_token
 
 
+def decoding(
+        input_tokens: list,
+        transformer_lm: torch.nn.Module,
+        max_generated_toks: int,
+        temperature: float = 0.8,
+        top_p: float = 0.9,
+        context_length: int= 32,
+        device=None
+):
+    # get length
+    n = len(input_tokens)
+
+    new_toks = input_tokens
+    if n > context_length:
+        new_toks = input_tokens[-context_length:]
+
+    # format tokens
+    token_t = torch.tensor(new_toks, dtype=torch.long, device=device)
+
+    # include batch dimension
+    token_t = rearrange(
+        token_t,
+        'seq -> 1 seq'
+    )
+
+    # define end of text token
+    end_of_text = 256
+    current_tok = token_t[:, -1]
+
+
+    tok_count = 0
+    all_tokens = []
+
+    # add all input tokens to all_tokens
+    all_tokens.extend(input_tokens)
+
+    with torch.no_grad():
+        # configure model to evaluations model
+        transformer_lm.to(device= device)
+        transformer_lm.eval()
+
+        while current_tok != end_of_text and tok_count != max_generated_toks:
+
+            # run forward pass and get last vocab
+            logits = transformer_lm(token_t)[:, -1, :]
+
+            # use nucleus sampling to get next token
+            next_token = nucleus_sampling(
+                logits= logits,
+                temperature= temperature,
+                top_p= top_p
+            )
+
+            # append new token to token_t
+            token_t = torch.cat([token_t, next_token], dim=-1)[:, -context_length:]
+
+            # update states
+            current_tok = next_token.item()
+            tok_count += 1
+            all_tokens.append(current_tok)
+
+    # return decoded tokens
+    return all_tokens
+
+    
+
+# Usage
 if __name__ == "__main__":
 
-    context_length = 8
-    vocab_size = 1024
+    from cs336_basics import Tokenizer, TransformerLM, AdamW, load_checkpoint
+    from pathlib import Path
+    import os
+    from einops import rearrange
 
-    # sample prob
-    logits = torch.randn((10, context_length, vocab_size), dtype=torch.bfloat16)
+
+    root = Path('/home/wilfred130/data')
+
+    file_path = os.path.join(root, 'tinystories_eot')
+    merges_path = os.path.join(root, 'tokenizer/merges.pkl')
+    vocab_path = os.path.join(root, 'tokenizer/vocab.pkl')
+
+    tokenizer = Tokenizer.from_files(
+        vocab_filepath=  vocab_path,
+        merges_filepath=merges_path
+    )
+
+    # user-prompt
+    sample_text = "Lily, a kind girl who loved helping others, met a sad, hungry old lady and ran home to get her food."
+    toks = tokenizer.encode(sample_text)
+
+    
+    checkpoints= "/home/wilfred130/data/checkpoints_step_70.pt"
+
+    # create model architecture
+    transformer_lm = TransformerLM(
+        d_model=64,
+        num_heads=8,
+        d_ff=128,
+        num_layers=8,
+        context_length=32,
+        theta=10_000,
+        vocab_size=10_000,
+    )
+    # create optimizer
+    optimizer = AdamW(transformer_lm.parameters())
+
+    # load states
+    load_checkpoint(
+        src=checkpoints, 
+        model=transformer_lm, 
+        optimizer=optimizer
+    )
 
 
-    last_logits = logits[:, -1, :]
+    all_tokens = decoding(
+        input_tokens= toks,
+        transformer_lm= transformer_lm,
+        max_generated_toks= 1_024,
+        temperature= 0.8,
+        top_p=0.9,
+        context_length=32
+    )
 
-    next_tokens = nucleus_sampling(logits=last_logits, temperature=0.3, top_p=0.2)
 
-    print(next_tokens)
+    ## decode text
+    completed_text = tokenizer.decode(all_tokens)
+
+    # print generated text
+    print("Reponse: ")
+    print(completed_text)
+
+     
+
+
+
     
 
     

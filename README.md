@@ -20,6 +20,7 @@ Following the  first assignment, I have implemented and successfully tested the 
 - Checkpointing specifically saving and loading checkpoints
 - TransformerLM Training Orchestration Routine
 - Top probability/Nucleus sampling
+- Decoding strategy utilizing temperature scaling and nucleus sampling
 
 
 ### Resource Account for GPT Variants

@@ -245,4 +245,12 @@ def train():
 if __name__ == "__main__":
     train()
 
+# Usage [SAMPLE COMMANDLINE INPUT]
+
+# uv run cs336_basics/training.py 
+# --train_src "/home/wilfred130/data/tinystories_eot/train.bin"  
+# --validation_src "/home/wilfred130/data/tinystories_eot/validation.bin"  
+# --save_checkpoints "/home/wilfred130/data/tinystories_eot/checkpoints" 
+# --d_model 64 --num_heads 4 --d_ff 128 --num_layers 4 
+# --context_length 32 --train_iters 50 --batch_size 4 --checkpoint_after 5 --verbose_after 2
 
