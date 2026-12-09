@@ -1,90 +1,65 @@
 import numpy as np
 import torch
+import random
+
+
 
 def data_loading(
-        x: np.ndarray, 
-        batch_size: int, 
-        context_length: int, 
-        device: torch.device
-    ):
+        x: np.ndarray,
+        batch_size: int,
+        context_length: int,
+        device: str
+):
 
-    # initialize cache
-    n = len(x)
+    train_batches = []  # initialize train buffer
+    target_batches = []  # initalize target buffer
 
-    train_buffer = []
-    target_buffer = []
+    n = x.shape[0]  # Length
 
-    g_batches = []  # global batches
+    for _ in range(batch_size):
 
-    for i in range(n - context_length):
+        # choose valid start
+        start = random.randint(0, n - context_length - 1)  # -1 accounts for target
 
-        if  len(train_buffer) == batch_size:
+        # read train
+        train_toks = x[start: start + context_length]
 
-            # stack tensors, move to device
-            train_toks_t = torch.vstack(train_buffer).to(device)
-            target_toks_t = torch.vstack(target_buffer).to(device)
-
-            # append batch
-            g_batches.append((train_toks_t, target_toks_t))
-
-            # clear buffers
-            train_buffer = []
-            target_buffer= []
-
-        # get train and target tokens
-        train_toks = x[i : i + context_length]
-        target_toks = x[i+1: i+1 + context_length]
+        target_toks = x[start + 1: start + 1 + context_length]
 
         # convert to tensors
         train_toks = torch.tensor(train_toks, dtype=torch.long)
-        target_toks = torch.tensor(target_toks, dtype=torch.long)
+        target_toks = torch.tensor(target_toks, dtype= torch.long)
 
-        train_buffer.append(train_toks)
-        target_buffer.append(target_toks)
+        # update buffer
+        train_batches.append(train_toks)
+        target_batches.append(target_toks)
 
 
-    # append last valid batch
-    if len(train_buffer) != 0 and len(train_buffer) == batch_size:
+    # convert to long type
+    train_batches = torch.vstack(train_batches).to(device)
+    target_batches = torch.vstack(target_batches).to(device)
 
-        # stack tensors, move to device
-        train_toks_t = torch.vstack(train_buffer).to(device)
-        target_toks_t = torch.vstack(target_buffer).to(device)
-
-        # append to global batches
-        g_batches.append((train_toks_t, target_toks_t))
-
-    return g_batches
+    return train_batches, target_batches
 
 
 
 if __name__ == "__main__":
 
     np.random.seed(0)
-    x = np.random.randint(low=1, high=120, size=(20,))
+    dataset = np.random.randint(low=1, high=120, size=(20,))
 
-    context_length = 4
+    context_length = 7
 
-    batched = data_loading(
-        x, 
-        batch_size=4, 
-        context_length=context_length, 
+    x, y = data_loading(
+        x= dataset,
+        batch_size= 4,
+        context_length=context_length,
         device="cpu"
     )
 
-    # investigate on the length of the data
-    no_batches = len(batched)
+    print(f"{x.shape= }")
+    print(f"{y.shape= }")
 
-    for i, batch in enumerate(batched):
-        print(f"Working with batch: {i+1}, of shape {batch[0].shape}")
-
-        train_batch, target_batch = batch
-
-        print("train_batch")
-        print(train_batch)
-        print("target batch")
-        print(target_batch)
-
-        print('-')
 
     
 

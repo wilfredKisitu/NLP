@@ -16,6 +16,7 @@ Following the  1\textsuperscript{st} assignment, I have implemented and successf
 - AdamW Optimizer
 - Cross Entropy Loss
 - Gradient clipping
+- Data loader
 
 
 ### Resource Account for GPT Variants
