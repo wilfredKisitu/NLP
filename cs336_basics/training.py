@@ -3,15 +3,18 @@ from typing import BinaryIO, IO
 import argparse
 import torch
 from cs336_basics import TransformerLM, AdamW, cross_entropy, data_loading
-from cs336_basics import learning_rate_schedule, save_checkpoint
+from cs336_basics import learning_rate_schedule, save_checkpoint, gradient_clipping
 import numpy as np
+import wandb
+import time
+
 
 def train_routine(
         d_model: int,  
-        num_head: int,
+        num_heads: int,
         vocab_size: int,
         d_ff: int,
-        context_length: int,
+        context_lenght: int,
         num_layers: int,
         train_src: os.PathLike | BinaryIO | IO[bytes],
         validation_src: os.PathLike | BinaryIO | IO[bytes],
@@ -29,21 +32,25 @@ def train_routine(
         min_learning_rate: float = 1e-3,
         warmup_iterations: int = 2,
         checkpoint_after: int = 2,
-        verbose_after: int | None = None
+        verbose_after: int = 1,
+        max_l2_norm: float = 1.0
 ):
     # build model
     transformer_lm = TransformerLM(
         d_model= d_model,
-        num_heads= num_head,
+        num_heads= num_heads,
         d_ff= d_ff,
         vocab_size= vocab_size,
-        context_length= context_length,
+        context_length= context_lenght,
         num_layers= num_layers,
         theta= theta,
         device= device,
         dtype= dtype,
         eps= eps
     )
+
+    # move transformer_lm to device
+    transformer_lm = transformer_lm.to(device)
 
     # Initialize optimizer
     optimizer = AdamW(
@@ -67,12 +74,37 @@ def train_routine(
         mode="r"
     )
 
-    # move model to device
-    transformer_lm = transformer_lm.to(device)
 
     # model history
     train_history = []
     validation_history = []
+
+    # initialize wandb logging
+    run = wandb.init(
+        entity="wilfred130-busitema-university",
+        project="lm-from-scratch",
+        config= {
+            "d_model": d_model,
+            "d_ff": d_ff,
+            "num_heads": num_heads,
+            "vocab_size": vocab_size,
+            "context_lenght": context_lenght,
+            "num_layers": num_layers,
+            "RoPE_theta": theta,
+            "transformerLM_eps": eps,
+            "betas": betas,
+            "optimizer_eps": optimizer_eps,
+            "weight_decay": weight_decay,
+            "max_learning_rate": max_learning_rate,
+            "min_learning_rate": min_learning_rate,
+            "warmUp_iterations": warmup_iterations,
+            "batch_size": batch_size,
+            "train_iters": train_iters,
+            "max_l2_norm": max_l2_norm
+
+        }
+    )
+
 
     # Initialize closure 
     def closure():
@@ -83,7 +115,7 @@ def train_routine(
         x, y = data_loading(
             x = train_dataset,
             batch_size= batch_size,
-            context_length= context_length,
+            context_length= context_lenght,
             device= device
         )
 
@@ -99,7 +131,13 @@ def train_routine(
         # compute gradients
         loss.backward()
 
+        # apply gradient clipping
+        gradient_clipping(transformer_lm.parameters(), max_l2_norm=max_l2_norm)
+
         return loss
+
+    # logging time
+    t0  = time.perf_counter()
 
     for epoch in range(train_iters):
 
@@ -122,31 +160,51 @@ def train_routine(
         # update the optimizer
         loss = optimizer.step(closure)
 
-        # peform validation
-        with torch.no_grad():
+        # peform validation every 
+        if (epoch + 1) % verbose_after == 0:
+            with torch.no_grad():
 
-            transformer_lm.eval()
+                transformer_lm.eval()
 
-            # get sample from validation
-            x_val, y_val = data_loading(
-                x= validation_dataset,
-                batch_size= batch_size,
-                context_length= context_length,
-                device=device
+                # get sample from validation
+                x_val, y_val = data_loading(
+                    x= validation_dataset,
+                    batch_size= batch_size,
+                    context_length= context_lenght,
+                    device=device
+                )
+
+                # forward pass
+                logits = transformer_lm(x_val)
+
+                # compute loss
+                val_loss = cross_entropy(
+                    o_batched=logits, 
+                    x_next_b=y_val
+                )
+
+            # logging
+            validation_history.append(val_loss.item())
+            run.log(
+                {
+                    'valid_loss': val_loss.item()
+                },
+                step= epoch + 1
             )
 
-            # forward pass
-            logits = transformer_lm(x_val)
-
-            # compute loss
-            val_loss = cross_entropy(
-                o_batched=logits, 
-                x_next_b=y_val
-            )
 
         # update states
         train_history.append(loss.item())
-        validation_history.append(val_loss.item())
+
+        # log to wandb
+        run.log(
+            {
+                "train_loss": loss.item(),
+                "train_lr": lr_t,
+                "perf/elapsed_s": time.perf_counter() - t0
+            },
+            step= epoch + 1
+        )
 
         # apply checkpointing
         if (epoch + 1) % checkpoint_after == 0:
@@ -167,6 +225,9 @@ def train_routine(
             print(f"training loss: {loss.item():.3f}", end="\t")
             print(f"validation loss: {val_loss.item():.3f}", end="\n")
 
+    # sync logs
+    run.finish()
+
     return train_history, validation_history
      
 
@@ -180,7 +241,7 @@ def train():
     parser.add_argument("--num_heads", type=int, default=12, help="Number of heads")
     parser.add_argument("--d_ff", type=int, default= round((8/3 * 1_280) / 64) * 64, help="Dimension of SwiGLU")
     parser.add_argument("--vocab_size", type=int, default=50_257, help="Vocabulary size")
-    parser.add_argument("--context_length", type=int, default=1_024, help="Context length")
+    parser.add_argument("--context_lenght", type=int, default=1_024, help="Context length")
     parser.add_argument("--num_layers", type=int, default=12, help="Number of layers")
     parser.add_argument("--train_src", type=str, default=None, help="File containing train tokens")
     parser.add_argument("--validation_src", type=str, default=None, help="File containing validation tokens")
@@ -199,7 +260,7 @@ def train():
     parser.add_argument("--warmup_iters", type=int, default=2, help="Number of warm-up iteartions")
     parser.add_argument("--checkpoint_after", type=int, default=2, help="Intervals after which to checkpoint")
     parser.add_argument("--verbose_after", type= int, default=2, help="Interval to log train and validation metrics")
-
+    parser.add_argument("--max_l2_norm", type=float, default=1.0, help="Maximum l2 norm for gradient clipping")
 
     # get argments
     args= parser.parse_args()
@@ -216,10 +277,10 @@ def train():
     # parse args to train routine
     return train_routine(
         d_model= args.d_model,
-        num_head= args.num_heads,
+        num_heads= args.num_heads,
         d_ff= args.d_ff,
         vocab_size= args.vocab_size,
-        context_length= args.context_length,
+        context_lenght= args.context_length,
         num_layers= args.num_layers,
         train_src= args.train_src,
         validation_src= args.validation_src,
@@ -227,7 +288,6 @@ def train():
         theta= args.theta,
         device= args.device,
         dtype= valid_dtype,
-        
         eps= args.eps,
         betas= args.betas,
         optimizer_eps= args.optimizer_eps,
