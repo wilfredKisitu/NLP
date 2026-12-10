@@ -140,7 +140,7 @@ if __name__ == "__main__":
     toks = tokenizer.encode(sample_text)
 
     
-    checkpoints= "/home/wilfred130/data/checkpoints_step_70.pt"
+    checkpoints= "/home/wilfred130/data/checkpoints_step_500.pt"
 
     # create model architecture
     transformer_lm = TransformerLM(
@@ -148,7 +148,7 @@ if __name__ == "__main__":
         num_heads=8,
         d_ff=320,
         num_layers=16,
-        context_length=64,
+        context_length=128,
         theta=10_000,
         vocab_size=10_000,
     )
@@ -169,7 +169,7 @@ if __name__ == "__main__":
         max_generated_toks= 1_024,
         temperature= 0.8,
         top_p=0.9,
-        context_length=64
+        context_length=128
     )
 
 
