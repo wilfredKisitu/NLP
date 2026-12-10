@@ -1,5 +1,4 @@
 # Hardware configrations
-# Hardware Configurations
 PRESET = {
     "smoke": {
          "gpu": None, 
@@ -42,4 +41,10 @@ runtime_packages= [
     "tqdm==4.67.3",
     "wandb==0.25.1",
     "psutil==7.2.2",
+    "pyarrow"
 ]
+
+# environment variables
+ENV_CONSTANTS = {
+    "HF_XET_HIGH_PERFORMANCE": "1"
+}

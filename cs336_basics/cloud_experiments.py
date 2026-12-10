@@ -1,5 +1,6 @@
 import modal
-from cs336_basics.configs import PRESET, runtime_packages
+from cs336_basics.configs import PRESET, runtime_packages, ENV_CONSTANTS
+from pathlib import Path
 
 # Initialize Volume
 app = modal.App("cs336-train")
@@ -12,7 +13,7 @@ vol = modal.Volume.from_name(
 image = (
     modal.Image.debian_slim()
     .pip_install(*runtime_packages)
-    .env({"HF_XET_HIGH_PERFORMANCE": "1"})
+    .env(ENV_CONSTANTS)
     .add_local_python_source("cs336_basics")
 )
 
@@ -74,51 +75,6 @@ def dowload_datasets(which: str="tinystories"):
     vol.commit()
 
 
-# Building tokenizers
-@app.function(
-    image= image,
-    cpu=8,
-    memory=32_768,
-    volumes={"/data": vol},
-    timeout=3600
-)
-def train_tokenizers_remotely():
-    from cs336_basics import train_bpe
-    from pathlib import Path
-    import pickle
-
-    # Initialize paths
-    root_path = Path('/data')
-
-    tinystories_filepath = root_path / "raw/tinystories/TinyStoriesV2-GPT4-train.txt"
-
-    # compute vocab & merges
-    vocab, merged_list = train_bpe(
-         file_path=tinystories_filepath,
-         vocab_size= 10_000,
-         special_tokens=['<|endoftext|>'],
-         num_processes=8
-    )
-
-    # create destination path 
-    save_filepath = root_path / "tokenizer/tinystories"
-
-
-    # make directory if it doesn't exist
-    save_filepath.mkdir(parents=True, exist_ok=True)
-
-    with open(save_filepath/ "vocab.pkl", "wb") as f:
-        pickle.dump(vocab, f)
-
-    with open(save_filepath/ "merges.pkl", "wb") as f:
-        pickle.dump(merged_list, f)
-
-
-    print("✅Successfully Trained and saved the Dictionary")
-
-    vol.commit()
-
-
 # Sample training function
 @app.function(
     image=image,
@@ -169,13 +125,152 @@ def train(steps: int= 100):
     }
 
 
-# @app.local_entrypoint()
-# def main(preset: str="a10g", steps: int= 100):
-#     fn = train.with_options(**PRESET[preset])
-#     print(preset, fn.remote(steps=steps))
+
+
+# Utility to convert shard .parquet into a single train.txt
+def parquet_dir_to_txt(
+    parquet_path: str | Path,
+    out_txt: str | Path,
+    column: str = "text",
+    delimiter: str = "<|endoftext|>",
+    batch_size: int = 2048,
+    max_docs: int | None = None,
+) -> int:
+    """Stream text records from .parquet file(s) into a single UTF-8 .txt file."""
+    import pyarrow.parquet as pq
+
+    src = Path(parquet_path)
+    shards = sorted(src.rglob("*.parquet")) if src.is_dir() else [src]
+    if not shards:
+        raise FileNotFoundError(f"No .parquet files found at {src}")
+
+    out = Path(out_txt)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp_out = out.with_suffix(out.suffix + ".tmp")
+
+    written = 0
+    with open(tmp_out, "w", encoding="utf-8", buffering=8 * 1024 * 1024) as f:
+        for shard in shards:
+            pf = pq.ParquetFile(shard)
+            if column not in pf.schema_arrow.names:
+                raise KeyError(
+                    f"Column {column!r} not in {shard.name}: {pf.schema_arrow.names}"
+                )
+
+            for batch in pf.iter_batches(batch_size=batch_size, columns=[column]):
+                for doc in batch.column(0).to_pylist():
+                    if not doc:
+                        continue
+                    f.write(doc)
+                    f.write(delimiter)
+                    written += 1
+                    if max_docs is not None and written >= max_docs:
+                        f.flush()
+                        tmp_out.replace(out)
+                        return written
+
+    tmp_out.replace(out)
+    return written
+
+# remote function to convert shard.parquet into text
+@app.function(
+    image=image,
+    memory=32_768,
+    cpu=8.0,
+    volumes={"/data": vol},
+    timeout=60*60
+)
+def convert_openweb_to_text():
+    from pathlib import Path
+
+    vol.reload()
+
+    written = parquet_dir_to_txt(
+        parquet_path=Path("/data/raw/openwebtext/plain_text"),
+        out_txt= Path('/data/raw/openwebtext/train.txt'),
+    )
+
+    vol.commit()
+    print("✅Done converting shard parquet into single txt file")
+    return {"docs_written": written}
+
+
+# Building tokenizers
+@app.function(
+    image= image,
+    cpu=8,
+    memory=32_768,
+    volumes={"/data": vol},
+    timeout=3600
+)
+def train_tokenizers_remotely():
+    from cs336_basics import train_bpe
+    from pathlib import Path
+    import pickle
+
+
+    root_path = Path("/data")
+    token_configs = {
+        "tinystories": {
+            "file_path": root_path / "raw/tinystories/TinyStoriesV2-GPT4-train.txt",
+            "vocab_size": 10_000,
+            "special_tokens": ['<|endoftext|>'],
+            "num_processes": 8,
+            "save_filepath": root_path / "tokenizer/tinystories"
+        },
+
+        # # Uncomment to include openwebtext [this requires <= 12 hours on 100GB ram]
+        # "openwebtext": {
+        #     "file_path": root_path / "openwebtext/train.txt",
+        #     "vocab_size": 32_000,
+        #     "special_tokens": ['<|endoftext|>'],
+        #     "num_processes": 16,
+        #     "save_filepath": root_path / "tokenizer/openwebtext"
+        # }
+    }
+
+    # loop over the dataset
+    
+    for dataset in token_configs.keys():
+
+        # compute merges and vocab
+        vocab, merged_list = train_bpe(
+            file_path= token_configs[dataset]["file_path"],
+            vocab_size= token_configs[dataset]["vocab_size"],
+            special_tokens= token_configs[dataset]["special_tokens"],
+            num_processes= token_configs[dataset]["num_processes"],
+        )
+
+        # make save path 
+        token_configs[dataset]["save_filepath"].mkdir(parents=True, exist_ok=True)
+
+        # save vocabulary
+        with open(token_configs[dataset]["save_filepath"] / "vocab.pkl", "wb") as f:
+
+            pickle.dump(vocab, f)
+
+        # save merges
+        with open(token_configs[dataset]["save_filepath"] / "merges.pkl", "wb") as f:
+            pickle.dump(merged_list, f)
+
+
+        print(f"✅ Successfully trained BPE for {dataset}")
+
+    # commit
+    vol.commit()
+
+
+## tokenizing Tinystories Dataset
+
 
 @app.local_entrypoint()
 def main():
         # dowload_datasets.remote(which=which)
+        # convert_openweb_to_text.remote()
         train_tokenizers_remotely.remote()
 
+
+# @app.local_entrypoint()
+# def main(preset: str="a10g", steps: int= 100):
+#     fn = train.with_options(**PRESET[preset])
+#     print(preset, fn.remote(steps=steps))
