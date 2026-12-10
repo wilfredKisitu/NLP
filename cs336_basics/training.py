@@ -280,7 +280,7 @@ def train():
         num_heads= args.num_heads,
         d_ff= args.d_ff,
         vocab_size= args.vocab_size,
-        context_lenght= args.context_length,
+        context_lenght= args.context_lenght,
         num_layers= args.num_layers,
         train_src= args.train_src,
         validation_src= args.validation_src,
