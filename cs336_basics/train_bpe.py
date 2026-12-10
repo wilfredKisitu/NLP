@@ -220,13 +220,18 @@ def test():
     import cProfile
     import pstats
     import os
+    from .configs import configs
 
-    file_path = '/home/wilfred130/data/tinystories_eot'
 
+    # Initialize vocabulary size
+    tinystories_vocabSize = 10_000  # 10k
+    openwebtext_vocabSize = 32_000 # 32k
+
+    # configuration of Profiler
     with cProfile.Profile() as profiler:
         vocab, merged_list = train_bpe(
-            file_path=file_path,
-            vocab_size= 10_000,
+            file_path=configs["clould.tinystories.train"],
+            vocab_size= tinystories_vocabSize,
             special_tokens= ['<|endoftext|>'],
             num_processes=os.cpu_count()
         )
@@ -235,19 +240,23 @@ def test():
     stats = pstats.Stats(profiler)
     stats.sort_stats(pstats.SortKey.CUMULATIVE).print_stats(15)
 
-    save_dir = Path('/home/wilfred130/data/tokenizer')
+    # configuration of disk-storage path
+    tinystories_savepath = configs["cloud.openwebtext.store_tokens"]
+    openwebtext_savepath= configs["cloud.openwebtext.store_tokens"]
+
+    # make directories if does not exist
+    save_dir = Path(tinystories_savepath)
     save_dir.mkdir(parents=True, exist_ok=True)
 
+    # save the dictiory
     with open(save_dir/ 'vocab.pkl', "wb") as f:
         pickle.dump(vocab, f)
 
     with open(save_dir / 'merges.pkl', 'wb') as f:
         pickle.dump(merged_list, f)
 
-    # print(merged_list)
-    # print(vocab)
 
-    print("Training done....")
+    print("✅ Successfully trained tokenizer")
     
 if __name__ == "__main__":
     test()
