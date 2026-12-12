@@ -50,6 +50,26 @@ def get_gpu_information():
             f"uuid={props.uuid}"
         )
 
+    # number of threads
+    num_thread_per_block = 128
+    num_register_per_thread = 160
+
+    # what hardware offers
+    max_registers = 65_536
+    max_warps = 64    # concurrent warps allowed per SM
+
+    ## what can we run at once 
+    assert num_register_per_thread <= 255
+    num_registers_per_block = num_registers_per_block * num_register_per_thread
+    num_blocks = max_registers // num_registers_per_block  # Limited by registers
+    num_warps = num_blocks * num_registers_per_block / 32
+    occupancy = num_warps / max_warps
+
+    print(f"{num_registers_per_block= }")
+    print(f"{num_blocks= }")
+    print(f"{num_warps= }")
+    print(f"{occupancy= }")
+
 
 
 
