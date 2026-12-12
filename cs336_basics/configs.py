@@ -50,6 +50,18 @@ PRESET = {
             "memory": 65536,
             "timeout": 3600,
         },
+        "b200": {
+        "gpu": "B200",
+        "cpu": 8.0,
+        "memory": 32768,
+        "timeout": 300,
+    },
+    "b200_x2": {
+        "gpu": "B200:2",
+        "cpu": 16.0,
+        "memory": 65536,
+        "timeout": 300,
+    },
 }
 
 # packages
