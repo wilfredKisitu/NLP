@@ -25,6 +25,7 @@ from .gradient_clipping import gradient_clipping
 from .data_loading import data_loading
 from .checkpointing import load_checkpoint, save_checkpoint
 from .decoding import nucleus_sampling 
+from .pretokenization_example import get_boundaries
 
 # define what gets exported
 __all__ = [
@@ -49,5 +50,6 @@ __all__ = [
     'data_loading',
     'load_checkpoint',
     'save_checkpoint',
-    'nucleus_sampling'
+    'nucleus_sampling',
+    'get_boundaries'
 ]

@@ -24,7 +24,32 @@ PRESET = {
          "cpu": 8.0, 
          "memory": 32768, 
          "timeout": 3600
-        }
+        },
+
+    "a10g_x2": {
+            "gpu": "A10G:2",
+            "cpu": 8.0,
+            "memory": 32768,
+            "timeout": 3600,
+        },
+        "l4_x2": {
+            "gpu": "L4:2",
+            "cpu": 8.0,
+            "memory": 32768,
+            "timeout": 3600,
+        },
+        "a100_x2": {
+            "gpu": "A100-40GB:2",
+            "cpu": 16.0,
+            "memory": 65536,
+            "timeout": 3600,
+        },
+        "h100_x2": {
+            "gpu": "H100:2",
+            "cpu": 16.0,
+            "memory": 65536,
+            "timeout": 3600,
+        },
 }
 
 # packages
@@ -41,7 +66,8 @@ runtime_packages= [
     "tqdm==4.67.3",
     "wandb==0.25.1",
     "psutil==7.2.2",
-    "pyarrow"
+    "pyarrow",
+    "triton",
 ]
 
 # environment variables

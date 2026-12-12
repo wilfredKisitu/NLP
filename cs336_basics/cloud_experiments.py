@@ -260,14 +260,101 @@ def train_tokenizers_remotely():
     vol.commit()
 
 
-## tokenizing Tinystories Dataset
+## Train and store tokenizers
+@app.function(
+    image=image,
+    cpu=8.0,
+    memory=32_768,
+    volumes={"/data": vol},
+    timeout=3600*12
+)
+def tokenizer_dataset():
+    from pathlib import Path
+    from cs336_basics import read_bytes, get_boundaries, Tokenizer
+    from tqdm import tqdm
+    import numpy as np
+
+    root_path =  Path("/data")
+
+    vocab_configs = {
+        "tinystories": {
+            "train_path": root_path / "raw/tinystories/TinyStoriesV2-GPT4-train.txt",
+            "valid_path": root_path / "raw/tinystories/TinyStoriesV2-GPT4-valid.txt",
+            "merges_path": root_path / "tokenizer/tinystories/merges.pkl",
+            "vocab_path": root_path / root_path / "tokenizer/tinystories/vocab.pkl",
+            "save_path": root_path / root_path / "token_ids/tinystories"
+        },
+
+        # # Un-comment to get tokenIds for openwebtext
+        # "openwebtext": {
+        #     "train_path": root_path / "openwebtext/train.txt",
+        #     "valid_path": "",
+        #     "merges_path": root_path / "tokenizer/openwebtext/merges.pkl",
+        #     "vocab_path": root_path / "tokenizer/openwebtext/vocab.pkl",
+        #     "save_path": root_path / "token_ids/openwebtext"
+        # }
+    }
+
+
+    for dataset in vocab_configs.keys():
+
+        # Initiate dynamic references
+        sub_keys = ["train_path", "valid_path"]
+        sub_extensions = ["train.bin", "validation.bin"]
+
+        for sub_key, extension in zip(sub_keys, sub_extensions):
+
+            # read boundaries
+            boundaries = get_boundaries(
+                local_path= vocab_configs[dataset][sub_key],
+                num_processes= 1
+            )
+
+            # read text
+            text = read_bytes(
+                vocab_configs[dataset][sub_key],
+                *boundaries[0]
+            )
+
+            # create tokenizer
+            tokenizer = Tokenizer.from_files(
+                vocab_filepath= vocab_configs[dataset]["vocab_path"],
+                merges_filepath= vocab_configs[dataset]["merges_path"],
+                special_tokens= ['<|endoftext|>']
+            )
+
+            # buffer tokens
+            token_ids = []
+
+            for token_id in tqdm(tokenizer.encode_iterable([text])):
+
+                # append read token id
+                token_ids.append(token_id)
+
+            # convert to numy arrays
+            token_ids = np.array(token_ids, dtype=np.uint16)
+
+            # make directory if it does not exist
+            (vocab_configs[dataset]["save_path"] / extension).mkdir(parents=True, exist_ok=True)
+
+            # save 
+            with open(vocab_configs[dataset]["save_path"] / extension, "wb") as f:
+                np.save(f, token_ids)
+
+    # commit changes to volume
+    vol.commit()
+
+
 
 
 @app.local_entrypoint()
 def main():
         # dowload_datasets.remote(which=which)
         # convert_openweb_to_text.remote()
-        train_tokenizers_remotely.remote()
+        # train_tokenizers_remotely.remote()
+        tokenizer_dataset.remote()
+
+
 
 
 # @app.local_entrypoint()
