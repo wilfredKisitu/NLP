@@ -240,6 +240,10 @@ def get_gpu_information():
     print(f"Builtin Implementaion: {buitlin_time:.3f} ms")
     print(f"Compiled Implementation {compiled_time:.3f} ms")
 
+    # profiling gelu
+    naive_gelu_profile = profile(run_operation(dim=16_384, operation=naive_gelu))
+    print(naive_gelu_profile)
+
 
     
 
