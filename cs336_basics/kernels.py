@@ -99,13 +99,16 @@ def get_gpu_information():
 
     # implementing a custom benchmarking
 
-    def run_operation(dim: int, operation:Callable) -> Callable:
+    def run_operation(dim: int, operation:Callable, single_argment=False) -> Callable:
 
         # setup: creat two randim dim x dim matrices
         x = torch.randn(dim, dim, device= cuda_if_available())
         y = torch.rand(dim, dim, device= cuda_if_available())
 
         # return function to perform the operation
+        if single_argment:
+            return lambda: operation(x)
+        
         return lambda: operation(x, y)
 
     def benchmark(run: Callable, num_warps: int= 1, num_trials: int=3) -> float:
@@ -195,6 +198,48 @@ def get_gpu_information():
 
     add_profle = profile(run_operation(dim=128, operation= lambda a, b: a @ b))
     print(add_profle)
+
+    add_profle = profile(run_operation(dim=2048, operation= lambda a, b: a @ b))
+    print(add_profle)
+
+    # Naive vs built in GELU activation function
+
+    x = torch.tensor([1.])
+
+    def naive_gelu(x: torch.Tensor):
+
+        return 0.5 * x * (1 + torch.tanh(0.79788456 * (x + 0.044715 * x * x * x)))
+
+    def builtin_gelu(x: torch.Tensor):
+        return torch.nn.functional.gelu(x, approximate="tanh")
+
+    def check_equal_1d(f1, f2):
+        x = torch.randn(2048, device=cuda_if_available())
+        y1 = f1(x)
+        y2 = f2(x)
+        assert torch.allclose(y1, y2, atol=1e-6)
+
+    # Impelementation of GELU from scratch in Pytorch
+    y1 = naive_gelu(x)
+    y2 = builtin_gelu(x)
+
+    check_equal_1d(naive_gelu, builtin_gelu)
+
+    # use compiled version
+    compiled_gelu = torch.compile(naive_gelu)
+    y2 = compiled_gelu(x)
+
+    check_equal_1d(naive_gelu, compiled_gelu)
+
+    # Benchmakring
+    naive_time = benchmark(run_operation(dim=16_384, operation=naive_gelu, single_argment=True))
+    buitlin_time = benchmark(run_operation(dim=16_384, operation=builtin_gelu, single_argment=True))
+    compiled_time = benchmark(run_operation(dim=16_384, operation=compiled_gelu, single_argment=True))
+
+    print(f"Naive Implementation: {naive_time:.3f} ms")
+    print(f"Builtin Implementaion: {buitlin_time:.3f} ms")
+    print(f"Compiled Implementation {compiled_time:.3f} ms")
+
 
     
 
