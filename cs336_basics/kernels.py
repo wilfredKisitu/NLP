@@ -30,6 +30,12 @@ image = (
 )
 def get_gpu_information():
     import torch
+    import torch.utils.benchmark as benchmark
+    from collections.abc import Callable
+    from statistics import mean
+    from torch.profiler import ProfilerActivity, _ExperimentalConfig, profile
+    import time
+    from pathlib import Path
 
     # get cuda information
     print("CUDA available: ", torch.cuda.is_available())
@@ -70,12 +76,126 @@ def get_gpu_information():
     print(f"{num_warps= }")
     print(f"{occupancy= }")
 
+    # experimentation with benchmakring
+    # create a large tensor
+    def cuda_if_available():
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    
+    x = torch.randn(4096, 4096, device= cuda_if_available())
+
+    t = benchmark.Timer(
+        stmt="x @ x",
+        setup= "torch.cuda.synchronize()",
+        globals={"x": x},
+        label="matmul",
+        sub_label="4096x4096",
+        description="fp32"
+    )
+
+    m = t.blocked_autorange(min_run_time=1.0)
+    print(m) # summary with median and IQR
+    print(m.median)  # second per call (float)
+
+
+    # implementing a custom benchmarking
+
+    def run_operation(dim: int, operation:Callable) -> Callable:
+
+        # setup: creat two randim dim x dim matrices
+        x = torch.randn(dim, dim, device= cuda_if_available())
+        y = torch.rand(dim, dim, device= cuda_if_available())
+
+        # return function to perform the operation
+        return lambda: operation(x, y)
+
+    def benchmark(run: Callable, num_warps: int= 1, num_trials: int=3) -> float:
+
+        """Benckmark `func` by running it `num_trails`. Return the average time."""
+
+        # Warm-up first 
+        for _ in range(num_warps):
+            run()
+
+        torch.cuda.synchronize()  # Wait for CUDA threads to finish
+
+        # Time it for real now!
+        times: list[float] = []
+        for _ in range(num_trials):
+            # Use CUDA events for accurate GPU timing
+            start_event = torch.cuda.Event(enable_timing=True)
+            end_event = torch.cuda.Event(enable_timing=True)
+
+            start_event.record()  # Start timing
+            run()  # Actually perform computation
+            end_event.record()  # End timing
+
+            torch.cuda.synchronize()  # Wait for CUDA threads to finish
+
+            times.append((start_event.elapsed_time(end_event)))
+
+        mean_time = mean(times)
+        return mean_time
 
 
 
-# @app.local_entrypoint()
-# def main():
-#     get_gpu_information.remote()
+    matmul = run_operation(dim=1024, operation=lambda a, b: a @ b)
+
+    result = benchmark(matmul)
+    print(f"Results from the matmul")
+    print(result)
+
+    # set  how timing scale with dimensions
+    results = {}
+    for dim in [256, 512, 1024, 2048, 4096, 8192]:
+        results[dim] = benchmark(run_operation(dim=dim, operation=lambda a, b: a @ b))
+
+    print(f"Results of the ablation study of time against dimesion")
+    for dim, t in results.items():
+        print(f"Dim: {dim}\ttime: {t:.3f} ms")
+
+
+    # benchmarking looks at overall time spent
+    # profiling; looks at where time is spent
+
+    def profile(run:Callable, num_warmups: int= 1):
+
+        # Warmup
+        for _ in range(num_warmups):
+            run()
+
+        torch.cuda.synchronize()
+
+        # Run the code with the profiler
+        with torch.profiler.profile(
+            activities=[ProfilerActivity.CUDA],
+            experimental_config=torch._C._profiler._ExperimentalConfig(verbose=True)
+        ) as prof:
+            run()
+            torch.cuda.synchronize()
+
+
+        # Print out table
+        table = prof.key_averages().table(
+            sort_by="cuda_time_total",
+            max_name_column_width=100,
+            row_limit=10
+        )
+
+        # Append to profiles.txt
+        Path("var/Profiles.txt").mkdir(parents=True, exist_ok=True)
+        with open("var/profiles.txt", "a") as f:
+            f.write(f"Profile at {time.ctime()}:\n")
+            f.write(table)
+            f.write("\n\n")
+        
+        return table
+
+    add_profle = profile(run_operation(dim=2048, operation=lambda a, b: a+ b))
+    print(add_profle)
+
+    
+
+
 
 
 @app.local_entrypoint()
