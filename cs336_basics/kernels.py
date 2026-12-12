@@ -193,6 +193,9 @@ def get_gpu_information():
     add_profle = profile(run_operation(dim=2048, operation=lambda a, b: a+ b))
     print(add_profle)
 
+    add_profle = profile(run_operation(dim=128, operation= lambda a, b: a @ b))
+    print(add_profle)
+
     
 
 
