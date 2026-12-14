@@ -360,12 +360,14 @@ def get_gpu_information():
          block_size = triton.next_power_of_2(N)  # Each block contains all the columns
          num_blocks = M  # Each block is a row
 
-         # Lanch kernel 
-         triton_softmax_kernel[(M, )](
+         # Launch kernel 
+         triton_softmax_kernel[(num_blocks, )](
              x_ptr= x, y_ptr= y,
              x_row_stride=x.stride(0), y_row_stride=y.stride(0),
              num_cols=N, BLOCK_SIZE=block_size
          )
+
+         return y
 
     
     @triton.jit
@@ -385,22 +387,17 @@ def get_gpu_information():
         # Compute
         x_row = x_row - tl.max(x_row, axis=0)
         numerator = tl.exp(x_row)
-        denominator = tl.sum(numerater, axis=0)
+        denominator = tl.sum(numerator, axis=0)
         y_row = numerator / denominator
 
         # Write back to global memory
         y_start_ptr = y_ptr + row_idx * y_row_stride
-        y_ptrs = y_start_ptr + col_offset
-        t1.store(y_ptrs, y_row, mask=col_offsets < num_cols)
+        y_ptrs = y_start_ptr + col_offsets
+        tl.store(y_ptrs, y_row, mask=col_offsets < num_cols)
 
 
     def pytorch_softmax(x: torch.Tensor):
         return torch.nn.functional.softmax(x, dim=-1)
-
-    # check implementations
-    check_equal_2d(pytorch_softmax, naive_softmax)
-    check_equal_2d(pytorch_softmax, triton_softmax)
-    
 
     
 
@@ -410,6 +407,60 @@ def get_gpu_information():
     ], device=cuda_if_available())
 
     y1 = naive_softmax(x)
+    y2 = triton_softmax(x)
+    y3 = pytorch_softmax(x)
+
+
+    # check implementation
+    check_equal_2d(pytorch_softmax, naive_softmax)
+    check_equal_2d(pytorch_softmax, triton_softmax)
+
+    # working with rows bigger than lock sizes
+    x = torch.tensor([ [1, 2, 3, 4], [5, 6, 7, 8]], device= cuda_if_available())
+
+    # define a built in sum
+    def built_in_sum(x: torch.Tensor):
+        return x.sum(dim=1)
+
+
+    # built triton row sum
+    def triton_row_sum(x: torch.Tensor, BLOCK_SIZE: int= 1024) -> torch.Tensor:
+        M, N = x.shape
+        y = torch.empty(M, device= cuda_if_available(), dtype=x.dtype)
+
+        row_sum_kernel[(M,)](x, y, N, BLOCK_SIZE=BLOCK_SIZE)
+
+        return y
+
+
+    @triton.jit
+    def row_sum_kernel(x_ptr, out_ptr, N, BLOCK_SIZE: tl.constexpr):
+
+        row = tl.program_id(0)  # Wich row are we processing?
+
+        # Accumulator for each thread
+        acc = tl.zeros([BLOCK_SIZE], dtype=tl.float32)
+
+        # Loop over the titles
+        for start in range(0, N, BLOCK_SIZE):
+
+            cols = start + tl.arange(0, BLOCK_SIZE)
+            mask = cols < N
+            x = tl.load(x_ptr + row * N + cols, mask=mask, other=0.0)
+            acc += x
+
+        result = tl.sum(acc, axis=0)
+
+        tl.store(out_ptr + row, result)
+
+    y2 = triton_row_sum(x)
+    y1 = built_in_sum(x)
+
+    check_equal_2d(triton_row_sum, built_in_sum)
+
+    
+
+    
 
 
 
