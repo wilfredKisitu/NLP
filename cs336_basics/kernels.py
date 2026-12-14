@@ -1,7 +1,4 @@
 # investigation of working with triton kernels
-
-import triton
-import triton.language as tl
 import modal
 from cs336_basics.configs import runtime_packages, ENV_CONSTANTS, PRESET
 
@@ -36,6 +33,8 @@ def get_gpu_information():
     from torch.profiler import ProfilerActivity, _ExperimentalConfig, profile
     import time
     from pathlib import Path
+    import triton
+    import triton.language as tl
 
     # get cuda information
     print("CUDA available: ", torch.cuda.is_available())
@@ -241,14 +240,83 @@ def get_gpu_information():
     print(f"Compiled Implementation {compiled_time:.3f} ms")
 
     # profiling gelu
-    naive_gelu_profile = profile(run_operation(dim=16_384, operation=naive_gelu))
+    naive_gelu_profile = profile(run_operation(dim=16_384, operation=naive_gelu, single_argment=True))
+    print("Profile for GELU (naive)")
     print(naive_gelu_profile)
 
+    print("Profile for GELU (builtin)")
+    built_in_profile = profile(run_operation(dim=16_384, operation=builtin_gelu, single_argment=True))
+    print(built_in_profile)
 
-    
+    print("Profile for GELU (compiled)")
+    compiled_profile = profile(run_operation(dim=16_384, operation=compiled_gelu, single_argment=True))
+    print(compiled_profile)
+
+    x = torch.randn(8_192, device=cuda_if_available())
+
+    def output_ptx(name: str, kernel) -> None:
+        ptx = kernel.asm["ptx"]
+        with open(f"{name}.ptx", "w") as f:
+            f.write(ptx)
+
+    @triton.jit
+    def triton_gelu_kernel(x_ptr, y_ptr, num_elements, BLOCK_SIZE: tl.constexpr):
+
+        # Input states at x_ptr
+        # Output starts at y_ptr
+
+        pid = tl.program_id(axis=0) # Identifies the block
+        start = pid * BLOCK_SIZE    # Starting index of BLOCK
+
+        # Indices where this thread block should operate
+        offsets = start + tl.arange(0, BLOCK_SIZE)
+
+        # DOnit read/weirte past the end of the tensor
+        mask = offsets < num_elements
+
+        # Read
+        x =  tl.load(x_ptr + offsets, mask=mask)
+
+        # approx gelu 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x ^3)))
+        # not tl.tanh doesn't exist, use tanh = (exp(2a) - 1) / (exp(2a) + 1)
+        a = 0.79788456 * (x + 0.044715 * x * x * x)
+        exp = tl.exp(2 * a)
+        tanh = (exp - 1) / (exp + 1)
+        y = 0.5 * x * (1 + tanh)
+
+        # store
+        tl.store(y_ptr + offsets, y, mask=mask)
 
 
+    def triton_gelu(x: torch.Tensor):
+        # Check input
+        assert x.is_cuda
+        assert x.is_contiguous()
 
+        # allocate output tensor
+        y = torch.empty_like(x)
+
+        num_elements = x.numel()
+        BLOCK_SIZE = 1024  # Number of threads
+        num_blocks = triton.cdiv(num_elements, BLOCK_SIZE)
+
+        # Launch the kernel
+        kernel = triton_gelu_kernel[(num_blocks, )](x, y, num_elements, BLOCK_SIZE=BLOCK_SIZE)
+
+        # Write out PTX (look at this layer)
+        output_ptx("triton_gelu", kernel)
+
+        return y
+
+    y = triton_gelu(x)
+
+    # check if equal
+    check_equal_1d(triton_gelu, naive_gelu) # check for correctness
+
+    torch.cuda.synchronize()
+
+    print(f"Ran and completed as expected")
+            
 
 @app.local_entrypoint()
 def main(preset: str="a10g"):
