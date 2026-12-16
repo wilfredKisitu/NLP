@@ -62,6 +62,12 @@ PRESET = {
         "memory": 65536,
         "timeout": 300,
     },
+    "h100": {
+        "gpu": "H100",
+        "cpu": 8.0,
+        "memory": 32768,
+        "timeout": 3600,
+    },
 }
 
 # packages

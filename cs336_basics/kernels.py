@@ -35,6 +35,7 @@ def get_gpu_information():
     from pathlib import Path
     import triton
     import triton.language as tl
+    import os
 
     # get cuda information
     print("CUDA available: ", torch.cuda.is_available())
@@ -556,17 +557,45 @@ def get_gpu_information():
 
 
 
+@app.function(
+    image=image,
+    memory=1024*4,
+    cpu=2.0,
+    timeout=300,
+    volumes={"/data": vol}
+)
+def parallelism():
+    import torch
+    import triton
+    import triton.language as tl
+
+    print("Investigation of parallelism")
+
+    def cuda_if_available():
+        return "cuda" if torch.cuda.is_available() else "cpu"
+
+    # get gpu counts
+    no_gpus = torch.cuda.device_count()
+
+    for gpu in range(no_gpus):
+        # get gpu information
+        gpu_info = torch.cuda.get_device_properties(gpu)
+        # print(gpu_info)
+        print(f"GPU: {gpu_info.name}", end=" |")
+        print(f"Memory: {gpu_info.total_memory / 1e9:.2f} GiB", end=" |")
+        print(f"SMs: {gpu_info.multi_processor_count:.2f}", end=" |")
+        print(f"L2 cache: {gpu_info.L2_cache_size / 1e6:.2f} MiB")
+
+    
+    # Reduce memory access by fusing/tiling
+    # Parellism:- reduce communication across GPUs/ nodes 
 
 
     
-
-
-
-
 
             
 
 @app.local_entrypoint()
 def main(preset: str="a10g"):
-    fn = get_gpu_information.with_options(**PRESET[preset])
+    fn = parallelism.with_options(**PRESET[preset])
     fn.remote() # call remote function
