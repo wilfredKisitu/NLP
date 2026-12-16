@@ -870,6 +870,50 @@ def data_parallelism_main(rank: int, world_size: int, data: torch.Tensor, num_la
 
     cleanup()
 
+
+def tensor_parallelism_main(rank: int, world_size: int, data: torch.Tensor, num_layers: int):
+    setup(rank=rank, world_size=world_size)
+
+    data = data.to(cuda_if_available(rank))  # All ranks get the data (batch_size x num_dim)
+    batch_size = data.size(0)
+    num_dim = data.size(1)
+
+    local_num_dim = num_dim // world_size  # Shard `num_dim`
+
+
+    # Create model (each rank gets 1 / world_size of the parameters)
+    #  |  |  |  |
+    # W0 W1 W2 W3
+    #  |  |  |  |
+    params = [get_init_params(num_dim, local_num_dim, rank) for layer in range(num_layers)]
+
+    # Forward pass
+    x = data
+    for layer in range(num_layers):
+
+        # Compute activations (batch_size x local_num_dim)
+        x = x @ params[layer]  # Note: this is only on a slice of the parameters
+        x = torch.nn.functional.gelu(x)
+
+
+        # Allocate memory for activations (world_size x batch_isze x local_num_dim)
+        activations = [torch.empty(batch_size, local_num_dim, device=cuda_if_available(rank)) for _ in range(world_size)]
+
+        # send activations via all gather
+        torch.distributed.all_gather(tensor_list=activations, tensor=x, async_op=False)
+
+        # Concatenate them to get batch_size x num_dim
+        x = torch.cat(activations, dim=1)
+
+    print(f"[tensor_parallelism] Rank {rank}: forward pass produced activations {summarize_tensor(x)}", flush=True)
+
+    # Backward pass
+
+    cleanup()
+
+
+
+
 @app.function(
         image=image,
         memory=16*1024,
