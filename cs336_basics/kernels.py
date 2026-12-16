@@ -789,12 +789,114 @@ def parallelism():
     # and bandwidth of collective operations
     spawn(all_reduce, world_size=world_size, num_elements=100*1024**2)
     spawn(reduce_scatter, world_size=world_size, num_elements= 100*1024**2)
+
+
+
+#====================================
+# DATA PARALLELISM
+#====================================
+import torch
+
+
+def generate_sample_data():
+    import torch
+
+    batch_size = 128
+    num_dim = 1024
+    data = torch.randn(batch_size, num_dim)
+
+    return data
+
+
+
+def get_init_params(num_inputs: int, num_outputs: int, rank: int) -> torch.nn.Parameter:
+    """Create paraemters and put them in the `rank`-th GPU"""
+    import torch.nn as nn
+    import math
+
+    torch.random.manual_seed(0)  # For reporducibility
+    return nn.Parameter(
+        torch.randn(num_inputs, num_outputs, device=cuda_if_available(rank=rank)) / math.sqrt(num_outputs)
+    ) 
+
+def summarize_tensor(tensor: torch.Tensor):
+    return f"Tensor(shape={tuple(tensor.shape)}, dtype={tensor.dtype}, device={tensor.device})"
+
+
+def data_parallelism_main(rank: int, world_size: int, data: torch.Tensor, num_layers: int, num_steps: int):
+
+    setup(rank, world_size)
+
+    # Get the slice of data for this rank 
+    # (in pratice, each rank should load only its data)
+    #  --- B0 ---
+    # ---- B1 ---
+
+    batch_size = data.size(0)
+    num_dim = data.size(1)
+
+    local_batch_size = batch_size // world_size
+    start_idx = rank * local_batch_size
+    end_idx = start_idx + local_batch_size
+
+    data = data[start_idx: end_idx].to(cuda_if_available(rank=rank))
+
+    # Create MLP parameters [0], ..., params[num_layers - 1] (each rank has all parameters)
+    params = [get_init_params(num_dim, num_dim, rank) for layer in range(num_layers)]
+    optimizer = torch.optim.AdamW(params=params, lr=1e-3)  # Each rank has its own optimizer state
+
+    for step in range(num_steps):
+        # Forward pass
+        x = data
+        for param in params:
+            x = x @ param
+            x = torch.nn.functional.gelu(x)
+
+        loss = x.square().mean()  # Loss function is average squared magnitude
+
+        # Backward pass
+        loss.backward()
+
+        # Sync gradients across works (ONLY differene between standard training and DDP)
+        for param in params:
+            torch.distributed.all_reduce(tensor=param.grad, op=torch.distributed.ReduceOp.AVG, async_op=False)
+
+        # Update parameters
+        optimizer.step()
+
+        print(
+            f"[data_parallelism] Rank {rank}: step= {step}, loss= {loss.item()}, params= {[summarize_tensor(params[layer]) for layer in range(num_layers)]}", flush=True
+        )
+
+    cleanup()
+
+@app.function(
+        image=image,
+        memory=16*1024,
+        volumes={"/data": vol},
+        cpu=8.0,
+        timeout=300
+)
+def data_parallelism():
+    import torch
+
+    data = generate_sample_data()
+
+    # execute data parallelism
+    no_gpus = torch.cuda.device_count()
+    world_size = max(no_gpus, 1)
     
+    spawn(
+        data_parallelism_main, 
+        world_size=world_size,
+        data=data,
+        num_layers= 4,
+        num_steps = 4
+    )
 
-
-                
+      
 
 @app.local_entrypoint()
 def main(preset: str="a10g"):
-    fn = parallelism.with_options(**PRESET[preset])
+    fn = data_parallelism.with_options(**PRESET[preset])
     fn.remote() # call remote function
