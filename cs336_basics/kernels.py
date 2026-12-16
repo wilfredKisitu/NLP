@@ -613,6 +613,9 @@ def cleanup():
     torch.distributed.destroy_process_group()
 
 
+def cuda_if_available(rank):
+    return f"cuda:{rank}" if torch.cuda.is_available() else "cpu"
+
 def collective_operation_main(rank: int, world_size: int):
 
     setup(rank=rank, world_size=world_size)
@@ -622,8 +625,7 @@ def collective_operation_main(rank: int, world_size: int):
         ### All-reduce (dist = torch.distributed)
         dist.barrier()  # Waits for all processes to get to this point 
 
-        def cuda_if_available(rank):
-            return f"cuda:{rank}" if torch.cuda.is_available() else "cpu"
+        
 
         data = torch.tensor([0., 1, 2, 3], device=cuda_if_available(rank)) + rank
 
@@ -655,6 +657,91 @@ def collective_operation_main(rank: int, world_size: int):
 
 
 
+def render_duration(duration: float) -> str:
+    if duration < 1e-3:
+        return f"{duration * 1e-6:.2f} us"
+
+    if duration < 1:
+        return f"{duration * 1e3:.2f} ms"
+    return f"{duration:.2f} s"
+
+
+## benchmarking performance of collective operations
+def all_reduce(rank: int, world_size: int, num_elements: int):
+    import torch
+    import time
+    import torch.distributed as dist
+
+
+    setup(rank, world_size)
+
+    # Create tensor
+    data = torch.randn(num_elements, device=cuda_if_available(rank))
+
+    # Warmup
+    dist.all_reduce(tensor=data, op=dist.ReduceOp.SUM, async_op=False)
+    torch.cuda.synchronize()  # Wait for CUDA kernels to finish
+    dist.barrier()  # Wait for all the processes to get here
+
+    # Perform all-reduce
+    start_time = time.time()
+    dist.all_reduce(tensor=data, op=dist.ReduceOp.SUM, async_op=False)
+    torch.cuda.synchronize()  # Wait for CUDA kernels to finish
+    dist.barrier()  # Wait for all processes to get here
+    end_time = time.time()
+
+    duration = end_time - start_time
+    print(f"[all_reduce] Rank {rank}: all_reduce(world_size= {world_size}, num_elements= {num_elements} took {render_duration(duration)})", flush=True)
+
+    # Measure the effective bandwith
+    dist.barrier()
+    size_bytes = data.element_size() * data.numel()
+    sent_bytes = size_bytes * 2 * (world_size - 1)  # 2x b'se send + recieve, world_size - 1 steps in all-reduce
+    total_duration = world_size * duration
+    bandwith = sent_bytes / total_duration
+    print(f"[all_reduce] Rank {rank}: all_reduce measured bandwidth= {round(bandwith / 1024**3)} GB/s", flush=True)
+
+    cleanup()
+
+
+def reduce_scatter(rank: int, world_size: int, num_elements: int):
+    import time
+    import torch
+
+    setup(rank, world_size)
+
+    # Create input and outputs
+    input = torch.randn(world_size, num_elements, device=cuda_if_available(rank))  # Each rank has a matrix
+    output = torch.empty(num_elements, device=cuda_if_available(rank))
+
+    # Warmup
+    dist.reduce_scatter_tensor(output=output, input=input, op=dist.ReduceOp.SUM, async_op=False)
+    torch.cuda.synchronize()  # Wait for CUDA kernels to finish
+    dist.barrier()
+
+    # Perform reduce-scatter
+    start_time = time.time()
+    dist.reduce_scatter_tensor(output=output, input=input, op=dist.ReduceOp.SUM, async_op=False)
+    torch.cuda.synchronize()  # Wait for CUDA kernels to finish
+    dist.barrier()  # Wait for all the process  to get here
+    end_time = time.time()
+
+    duration = end_time - start_time
+    print(f"[reduce_scatter] Rank {rank}: reduce_scatter(world_size= {world_size}), num_elements= {num_elements}) took {render_duration(duration)}", flush=True)
+
+    # Measure the effective bandwith
+    dist.barrier()
+    data_bytes = input.element_size() * input.numel()
+    sent_bytes = data_bytes * (world_size - 1)
+    total_duration = world_size * duration  # Total time for transmission
+    bandwidth = sent_bytes / total_duration
+
+    print(f"[reduce_scatter] Rank {rank}: reduce_scatter measured bandwith= {round(bandwidth / 1024**3)} GB/s", flush=True)
+
+    cleanup()
+
+
+
 @app.function(
     image=image,
     memory=1024*4,
@@ -679,7 +766,7 @@ def parallelism():
         return "cuda" if torch.cuda.is_available() else "cpu"
 
     # get gpu counts
-    no_gpus = torch.cuda.device_count()
+    no_gpus = torch.cuda.device_count() if cuda_if_available() =="cuda" else 0
 
     for gpu in range(no_gpus):
         # get gpu information
@@ -697,6 +784,12 @@ def parallelism():
     # spwan processes
     world_size = max(no_gpus, 1)  # h100_x2 alocates only 2 GPUs
     spawn(collective_operation_main, world_size=world_size)
+
+    # Benchmarking: Investigate the execution time 
+    # and bandwidth of collective operations
+    spawn(all_reduce, world_size=world_size, num_elements=100*1024**2)
+    spawn(reduce_scatter, world_size=world_size, num_elements= 100*1024**2)
+    
 
 
                 
