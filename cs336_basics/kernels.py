@@ -1,6 +1,7 @@
 # investigation of working with triton kernels
 import modal
 from cs336_basics.configs import runtime_packages, ENV_CONSTANTS, PRESET
+import torch.distributed as dist
 
 
 app = modal.App("triton-experiments")
@@ -557,6 +558,103 @@ def get_gpu_information():
 
 
 
+### top level functions for running parallel threads
+import torch.distributed as dist
+import os
+import torch.multiprocessing as mp
+from collections.abc import Callable
+import torch
+from inspect import isfunction
+import sys
+
+
+class DisableDistributed:
+    """
+    Context manager that temporarily disables distributed functions
+    """
+    def __enter__(self):
+        self.old_functions = {}
+        for name in dir(dist):
+            value = getattr(dist, name, None)
+            if isfunction(value):
+                self.old_functions[name] = value
+                setattr(dist, name, lambda *args, **kwargs: None)
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        for name in self.old_functions:
+            setattr(dist, name, self.old_functions[name])
+
+
+def spawn(func: Callable, world_size: int, *args, **kwargs):
+
+    # Launches `world_size` processes that each call `func` on world_size, args, kwargs
+    if not sys.gettrace():
+        # Normal code path for multiprocessing
+        args = (world_size, ) + args + tuple(kwargs.values())
+        mp.spawn(func, args=args, nprocs=world_size, join=True)
+    else:
+        with DisableDistributed():
+            args = (0, world_size) + args + tuple(kwargs.values())
+            func(**args)
+
+
+def setup(rank: int, world_size: int):
+    """Initialize the distributed environment (called at start of process)"""
+    os.environ["MASTER_ADDR"] = "localhost"
+    os.environ["MASTER_PORT"] = "15623"
+
+    if torch.cuda.is_available():
+        dist.init_process_group("nccl", rank=rank, world_size=world_size)
+    else:
+        dist.init_process_group('gloo', rank=rank, world_size=world_size)
+
+def cleanup():
+    """Cleans up the distributed environment (called at end of process)"""
+    torch.distributed.destroy_process_group()
+
+
+def collective_operation_main(rank: int, world_size: int):
+
+    setup(rank=rank, world_size=world_size)
+
+    try:
+
+        ### All-reduce (dist = torch.distributed)
+        dist.barrier()  # Waits for all processes to get to this point 
+
+        def cuda_if_available(rank):
+            return f"cuda:{rank}" if torch.cuda.is_available() else "cpu"
+
+        data = torch.tensor([0., 1, 2, 3], device=cuda_if_available(rank)) + rank
+
+        print(f"Rank {rank} [before all-reduce]: {data}", flush=True)
+        dist.all_reduce(tensor=data, op=dist.ReduceOp.SUM, async_op=False)  # Modifies tensor in-place
+        print(f"Rank {rank} [after-all-reduce]: {data}", flush= True)
+
+        ## Reduce-scatter
+        dist.barrier()
+
+        input = torch.arange(world_size, dtype=torch.float32, device= cuda_if_available(rank)) + rank  # Input
+        output = torch.empty(1, device=cuda_if_available(rank))  # Allocate output
+
+        print(f"Rank {rank} [before reduce-scatter]: input= {input}, output= {output}", flush= True)
+        dist.reduce_scatter_tensor(output=output, input=input, op=dist.ReduceOp.SUM, async_op=False)
+        print(f"Rank {rank} [after reduce-scatter]: input= {input}, output= {output}", flush=True)
+
+        ### All-gather
+        dist.barrier()
+
+        input = output  # Input is the outptu fo reduce-scatter
+        output = torch.empty(world_size, device=cuda_if_available(rank))  # Allocate output
+
+        print(f"Rank {rank} [before all gather]: input= {input}, output= {output}", flush=True)
+        dist.all_gather_into_tensor(output_tensor=output, input_tensor=input, async_op=False)
+        print(f"Rank {rank} [after all-gather]: input= {input}, output= {output}", flush= True)
+    finally:
+        cleanup()
+
+
+
 @app.function(
     image=image,
     memory=1024*4,
@@ -568,6 +666,12 @@ def parallelism():
     import torch
     import triton
     import triton.language as tl
+    from collections.abc import Callable
+    import sys
+    import torch.multiprocessing as mp
+    import torch.distributed as dist
+    from inspect import isfunction
+    import os
 
     print("Investigation of parallelism")
 
@@ -590,10 +694,12 @@ def parallelism():
     # Reduce memory access by fusing/tiling
     # Parellism:- reduce communication across GPUs/ nodes 
 
+    # spwan processes
+    world_size = max(no_gpus, 1)  # h100_x2 alocates only 2 GPUs
+    spawn(collective_operation_main, world_size=world_size)
 
-    
 
-            
+                
 
 @app.local_entrypoint()
 def main(preset: str="a10g"):
