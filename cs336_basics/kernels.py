@@ -902,15 +902,118 @@ def tensor_parallelism_main(rank: int, world_size: int, data: torch.Tensor, num_
         # send activations via all gather
         torch.distributed.all_gather(tensor_list=activations, tensor=x, async_op=False)
 
+        activations[rank] = x
+
         # Concatenate them to get batch_size x num_dim
         x = torch.cat(activations, dim=1)
+
+        
+        if layer < num_layers - 1 and x.requires_grad:
+            def _all_reduce_gather(grad):
+                grad_sum = grad.clone()
+                torch.distributed.all_reduce(grad_sum, op=torch.distributed.ReduceOp.SUM)
+                return grad_sum
+
+            x.register_hook(_all_reduce_gather)
 
     print(f"[tensor_parallelism] Rank {rank}: forward pass produced activations {summarize_tensor(x)}", flush=True)
 
     # Backward pass
+    loss = x.pow(2).mean()
+    loss.backward()
+
+    for layer in range(num_layers):
+        print(f"[tensor_parallelism] Rank {rank}: layer {layer} grad {summarize_tensor(params[layer].grad)}", flush=True)
+
 
     cleanup()
 
+def int_divide(a: int, b: int):
+    assert a % b == 0
+    return a // b
+
+
+def pipelined_parallelism(rank:int, world_size: int, data:torch.Tensor, num_layers: int, num_micro_batches: int):
+    setup(rank, world_size)
+
+    # Use all the data
+    data = data.to(cuda_if_available(rank))
+
+    batch_size = data.size(0)
+    num_dim = data.size(1)
+
+    # Split up layers
+    local_num_layers = int_divide(num_layers, world_size)
+
+    # Each rank gets a subset of the layers
+    local_params = [get_init_params(num_dim, num_dim, rank) for layer in range(local_num_layers)]
+
+    # Forward pass
+
+
+    # Breaj up into micro batches to minimize bubble
+    micro_batch_size = int_divide(batch_size, num_micro_batches)
+
+    if rank == 0:
+        # The data
+        micro_batches = data.chunk(chunks=num_micro_batches, dim=0)
+    else:
+        # Allocate memory for activations
+        micro_batches = [torch.empty(micro_batch_size, num_dim, device=cuda_if_available(rank)) for _ in range(num_micro_batches)]
+
+
+    # store input and output tensor (x_in, x_out)
+    saved_micro_batches = []
+
+    for x in micro_batches:
+
+        # Get activations from previous rank
+        if rank - 1 >= 0:
+            torch.distributed.recv(tensor=x, src=rank-1)
+            x.requires_grad_(True)  # allow computation of grads on inputs
+
+        # Maintain a copy of inputs / activations from previous rank
+        x_in = x
+
+        # Compute layers assigned to this rank
+        for param in local_params:
+            x = x @ param
+            x = torch.nn.functional.gelu(x)
+
+
+        # save computed gradients [input_tensor, output_tensor]
+        saved_micro_batches.append((x_in, x))
+
+        # Send to the next rank
+        if rank + 1  < world_size:
+            print(f"[pipeline_parallelism] Rank {rank}: sending {summarize_tensor(x)} to rank {rank + 1}", flush=True)
+            torch.distributed.send(tensor=x, dst=rank + 1)
+
+        
+    # Backward pass
+    for x_in, x_out in saved_micro_batches:
+
+        if rank == world_size - 1:
+            # Last stage computes the loss and starts the back propagation
+            loss = x_out.pow(2).mean() / num_micro_batches
+            loss.backward()
+        else:
+            # Recive gradient w.r.t x_out from the next rank
+            grad_out = torch.empty_like(x_out)
+            torch.distributed.recv(tensor=x_out, src=rank + 1)
+
+            # Back propagate through the ranks local gradients
+            torch.autograd.backward(tensors=x_out, grad_tensors=grad_out)
+
+        ## send gradientst w.r.t x_in to the previous rank
+        if rank - 1 >= 0:
+            print(f"[pipeline_parallelism] Rank {rank}: sending grad {summarize_tensor(x_in.grad)} to rank {rank - 1}", flush= True)
+            torch.distributed.send(tensor=x_in.grad, dst=rank-1)
+
+    for layer, param in enumerate(local_params):
+        print(f"[pipeline_parallelism] Rank {rank}: local layer {layer} grad {summarize_tensor(param.grad)}", flush=True)
+
+    cleanup()
 
 
 
@@ -935,7 +1038,24 @@ def data_parallelism():
         world_size=world_size,
         data=data,
         num_layers= 4,
-        num_steps = 4
+        num_steps = 1
+    )
+
+    # experimenting with tensor parallelism
+    spawn(
+        tensor_parallelism_main,
+        world_size=world_size, 
+        data=data,
+        num_layers= 4
+    )
+
+    # Experiment with spawn
+    spawn(
+        pipelined_parallelism,
+        world_size=world_size,
+        data=data,
+        num_layers=4,
+        num_micro_batches=64
     )
 
       
